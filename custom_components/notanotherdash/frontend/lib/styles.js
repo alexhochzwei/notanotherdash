@@ -396,7 +396,9 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 
 /* ---------- Handy (schmaler als 600 px): eine Spalte, Leiste unten über die ganze Breite ---------- */
 @media (max-width: 600px){
-.home{display:block;position:relative;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+/* Sichere Bereiche (Statusleiste, Dynamic Island, Home-Balken); HA setzt viewport-fit=cover. */
+:host{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--dockb:max(8px,calc(var(--sab) - 10px))}
+.home{display:block;position:relative;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:var(--sat) solid transparent}
 .glow{left:-170px;top:-210px;width:520px;height:440px}
 .home > header{flex-wrap:wrap;align-items:flex-end;gap:14px 8px;padding:18px 16px 0}
 .clock{font-size:40px}
@@ -408,18 +410,18 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .chip{flex:none;height:36px;font-size:13.5px}
 .home > header .gear{position:relative;right:auto;top:auto;bottom:auto;width:44px;height:44px;margin-bottom:-2px}
 .home > header .gear .ring{width:46px;height:46px}
-.body{flex:none;flex-direction:column;gap:14px;padding:16px 16px 100px}
+.body{flex:none;flex-direction:column;gap:14px;padding:16px 16px calc(var(--dockb) + 86px)}
 .side{width:auto;flex:none;padding:14px 16px;gap:10px;border-radius:24px}
 .rooms{flex:none;overflow:visible;gap:14px;padding-bottom:0}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tile{height:96px;padding:14px 14px 12px;border-radius:24px}
 .tname{font-size:17px}
 .pill{height:24px;font-size:12px}
-nav.dock{left:12px;right:12px;bottom:14px;bottom:calc(14px + env(safe-area-inset-bottom));-webkit-transform:none;transform:none;padding:5px;gap:2px;border-radius:24px}
+nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transform:none;padding:5px;gap:2px;border-radius:24px}
 .dockbtn{flex:1;width:auto;min-width:0;height:52px;font-size:11px}
-.toast{bottom:92px;white-space:normal;max-width:88%;text-align:center}
+.toast{bottom:calc(var(--dockb) + 78px);white-space:normal;max-width:88%;text-align:center}
 
-.sheet{left:0;right:0;top:0;bottom:0;border-radius:0;border:0;padding:18px 16px 24px;gap:14px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.sheet{left:0;right:0;top:0;bottom:0;border-radius:0;border:0;border-top:var(--sat) solid transparent;padding:18px 16px calc(24px + var(--sab));gap:14px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .shead{flex-wrap:wrap;gap:12px}
 .shead > div:first-child{flex:1 1 auto;min-width:0}
 .sname{font-size:26px}
@@ -434,7 +436,7 @@ nav.dock{left:12px;right:12px;bottom:14px;bottom:calc(14px + env(safe-area-inset
 .covers{flex:none;min-height:0;height:230px;margin-right:-16px;padding-right:16px}
 .detail{left:12px;right:12px;width:auto;max-width:none;-webkit-transform:translateY(-50%);transform:translateY(-50%)}
 
-.view{left:16px;right:16px;top:18px;bottom:88px}
+.view{left:16px;right:16px;top:calc(18px + var(--sat));bottom:calc(var(--dockb) + 72px)}
 .view .card{border-radius:24px;padding:14px 16px}
 .phead{flex-wrap:wrap;align-items:center;gap:10px 8px;margin-bottom:14px}
 .phead > div:first-child{flex:1 1 auto}
@@ -481,10 +483,10 @@ nav.dock{left:12px;right:12px;bottom:14px;bottom:calc(14px + env(safe-area-inset
 .vacts{grid-auto-columns:46px}
 .vact{height:46px}
 
-.settings header{padding:18px 16px 0;height:64px}
-.snav{left:16px;right:0;top:76px;width:auto;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-right:16px}
+.settings header{padding:calc(18px + var(--sat)) 16px 0;height:calc(64px + var(--sat))}
+.snav{left:16px;right:0;top:calc(76px + var(--sat));width:auto;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-right:16px}
 .nav{flex:none;height:40px;padding:0 14px;white-space:nowrap}
-.spage{left:16px;right:16px;top:128px;bottom:16px}
+.spage{left:16px;right:16px;top:calc(128px + var(--sat));bottom:calc(16px + var(--sab))}
 .row{flex-wrap:wrap}
 select.ent{max-width:100%}
 }
