@@ -258,6 +258,14 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .edsheet .chead .round{margin-left:auto}
 .edbody{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .edbody .erow:first-child{margin-top:0}
+/* Gas-Analyse: Tabs „Brenner“ / „Modell“ und Brenner-Diagramme */
+.etabs{display:flex;gap:4px;padding:4px;margin-left:8px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.etab{height:34px;padding:0 18px;border:0;border-radius:16px;background:none;color:var(--ink2);font-size:14px;font-weight:500;cursor:pointer}
+.etab.on{background:rgba(255,255,255,.14);color:var(--ink)}
+.tnow{position:absolute;top:-2px;padding-left:6px;font-size:11px;color:rgba(245,238,233,.75);white-space:nowrap;pointer-events:none}
+.tband{position:absolute;right:6px;top:6px;font-size:11px;color:var(--ink2);pointer-events:none}
+.bsub{margin:12px 0 6px;color:var(--ink)}
+.bsep{height:1px;background:var(--line);margin:2px 0}
 
 .vgrid{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:14px;height:100%}
 .vmap{display:flex;flex-direction:column;gap:14px;min-height:0}

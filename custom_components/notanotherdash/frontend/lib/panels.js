@@ -224,7 +224,7 @@ export class ClimateView extends BaseView {
           (s.hum != null ? " · " + Math.round(s.hum) + " %" : "") +
           "</div>" +
           '<div class="cset"><button class="round" data-cstep="-1" data-room="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' kälter">' + icon("chevl") + "</button>" +
-          '<div class="ctarget" data-cwheel="' + esc(r.id) + '" aria-label="' + esc(r.name) + ': Solltemperatur ziehen, nach rechts wärmer"><span>Soll</span><b>' + (target != null ? fmtNum(target, 1) + "°" : "–") + "</b>" +
+          '<div class="ctarget" data-cwheel="' + esc(r.id) + '" aria-label="' + esc(r.name) + ': Solltemperatur ziehen, nach rechts kälter"><span>Soll</span><b>' + (target != null ? fmtNum(target, 1) + "°" : "–") + "</b>" +
           (target != null ? '<svg class="cticks" viewBox="-90 0 180 10" preserveAspectRatio="none" aria-hidden="true">' + wheelTicks(target) + "</svg>" : "") +
           "</div>" +
           '<button class="round" data-cstep="1" data-room="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' wärmer">' + icon("chev") + "</button></div>" +
@@ -271,7 +271,7 @@ export class ClimateView extends BaseView {
     }));
   }
 
-  /** Soll-Rad: waagrecht ziehen, WHEEL_PX px je Kelvin; beim Loslassen einmal senden. */
+  /** Soll-Rad: waagrecht ziehen (nach rechts kälter), WHEEL_PX px je Kelvin; beim Loslassen einmal senden. */
   bindWheel(w, r) {
     if (!r) return;
     const b = w.querySelector("b");
@@ -290,7 +290,7 @@ export class ClimateView extends BaseView {
       if (!g) return;
       if (!g.moved && Math.abs(e.clientX - g.x0) < 4) return;
       g.moved = true;
-      const raw = Math.max(g.range.min, Math.min(g.range.max, g.t0 + (e.clientX - g.x0) / WHEEL_PX));
+      const raw = Math.max(g.range.min, Math.min(g.range.max, g.t0 - (e.clientX - g.x0) / WHEEL_PX));
       g.t = snap(raw, g.range.step, g.range.min, g.range.max);
       b.textContent = fmtNum(g.t, 1) + "°";
       if (svg) svg.innerHTML = wheelTicks(raw);

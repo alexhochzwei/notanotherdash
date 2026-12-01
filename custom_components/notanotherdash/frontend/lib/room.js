@@ -188,7 +188,7 @@ export class RoomView {
       '<div class="target"><div class="tval">' + (target != null ? fmtNum(target, 1) + "°" : "–") + '</div><div class="tist">' + [ist, status].filter(Boolean).join(" · ") + "</div></div>" +
       graph +
       '<div class="dialwrap">' +
-      '<button class="dial" aria-label="Solltemperatur drehen: nach rechts wärmer, nach links kälter">' + this.dialSvg(t) + "</button>" +
+      '<button class="dial" aria-label="Solltemperatur drehen: nach rechts kälter, nach links wärmer">' + this.dialSvg(t) + "</button>" +
       '<button class="dialend" style="left:10px" data-step="-1" aria-label="Kälter">' + icon("chevl") + "</button>" +
       '<button class="dialend" style="right:10px" data-step="1" aria-label="Wärmer">' + icon("chev") + "</button>" +
       "</div>" +
@@ -201,7 +201,7 @@ export class RoomView {
     let minor = "";
     let major = "";
     for (let k = 5; k <= 30; k += 0.5) {
-      const a = (t - k) * DIAL.degPerK;
+      const a = (k - t) * DIAL.degPerK; // wärmere Striche rechts, die Skala folgt dem Finger
       if (Math.abs(a) > 30) continue;
       const rad = (a * Math.PI) / 180;
       const s = Math.sin(rad);
@@ -426,7 +426,8 @@ export class RoomView {
       if (!g || g.kind !== "dial") return;
       if (!g.moved && Math.abs(e.clientX - g.x0) < 4) return;
       g.moved = true;
-      const raw = Math.max(g.range.min, Math.min(g.range.max, g.t0 + (e.clientX - g.x0) / DIAL.pxPerK));
+      // Nach rechts ziehen = kälter, nach links = wärmer.
+      const raw = Math.max(g.range.min, Math.min(g.range.max, g.t0 - (e.clientX - g.x0) / DIAL.pxPerK));
       this.dialT = raw;
       // Nur Striche und Zahl aktualisieren, nicht das ganze Blatt.
       dial.innerHTML = this.dialSvg(raw);

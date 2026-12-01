@@ -751,6 +751,7 @@ class NotAnotherDashPanel extends HTMLElement {
         "</div>";
     } else if (this._tab === "energy") {
       const isTotal = (s) => s.attributes.state_class === "total_increasing" || s.attributes.state_class === "total";
+      const tempOnly = (id, s) => domainOf(id) === "sensor" && (s.attributes.device_class === "temperature" || s.attributes.unit_of_measurement === "°C");
       const map = d.vacuum_rooms || {};
       const robot = this._robotRooms;
       page =
@@ -766,6 +767,18 @@ class NotAnotherDashPanel extends HTMLElement {
         '<input type="date" class="dinput" data-date="model_since" value="' + esc(d.model_since || "") + '"></div>' +
         '<div class="row"><div><div class="t">Gas-Grundpreis pro Monat</div><div class="d">Nur in der Monatskachel enthalten, nicht in Tages- und Stundenkosten</div></div>' +
         '<input type="number" step="0.01" min="0" class="dinput" data-num="gas_base_price_month" value="' + esc(d.gas_base_price_month != null ? d.gas_base_price_month : "") + '" placeholder="€"></div>' +
+        "</div>" +
+        '<div class="note">Brenner: für den Tab „Brenner“ in der Gas-Analyse. Nötig ist nur „Brenner an“; alles Weitere ergänzt die Auswertung.</div>' +
+        '<div class="group">' +
+        this._entRow("burner_entity", "Brenner an", "binary_sensor, der an ist, solange der Brenner läuft", (id) => domainOf(id) === "binary_sensor") +
+        this._entRow("burner_starts_entity", "Brennerstarts heute", "Zähler, der um Mitternacht auf 0 springt. Für den Verlauf über die Rohdaten des Recorders (ca. 10 Tage) hinaus", (id, s) => domainOf(id) === "sensor" && !!s.attributes.state_class && s.attributes.device_class !== "temperature") +
+        this._entRow("burner_runtime_entity", "Brennerlaufzeit heute", "Laufzeit seit Mitternacht (h, min oder s)", (id, s) => domainOf(id) === "sensor" && ["h", "min", "s"].indexOf(s.attributes.unit_of_measurement) >= 0) +
+        this._numRow("gas_kwh_per_unit", "Energie je Einheit Gas", "kWh je m³ für die Leistung in kW, passend zur Leistungsangabe des Typenschilds. Bei Zählern in kWh leer lassen", "kWh") +
+        this._numRow("burner_min_kw", "Kleinste Brennerleistung", "Laut Typenschild, in kW", "kW") +
+        this._numRow("burner_max_kw", "Größte Brennerleistung", "Laut Typenschild, in kW", "kW") +
+        this._entRow("boiler_return_entity", "Kesselrücklauf", "Temperaturfühler am Rücklauf in den Kessel, für die Brennwertnutzung", tempOnly) +
+        this._numRow("condensing_temp", "Taupunkt", "Unter dieser Rücklauftemperatur kondensiert der Kessel. Leer = 55 °C", "°C") +
+        this._entRow("dhw_flow_entity", "Speicherladeleitung", "Temperaturfühler am Vorlauf zum Warmwasserspeicher; ein Lauf zählt als Warmwasser, wenn die Leitung um mindestens 10 K wärmer wird", tempOnly) +
         "</div>" +
         '<div class="group">' +
         this._entRow("vacuum_entity", "Saugroboter", "Roborock oder anderer Saugroboter", (id) => domainOf(id) === "vacuum") +
@@ -935,6 +948,14 @@ class NotAnotherDashPanel extends HTMLElement {
         .map((n) => '<label class="lcol"><span>' + esc(n) + '</span><input type="color" value="' + esc(colors[n] || "#f2a65a") + '" data-linecolor="' + esc(n) + '"></label>')
         .join("") +
       "</div></div>"
+    );
+  }
+
+  _numRow(key, title, desc, ph) {
+    const v = this._draft[key];
+    return (
+      '<div class="row"><div><div class="t">' + esc(title) + '</div><div class="d">' + esc(desc) + "</div></div>" +
+      '<input type="number" step="0.1" min="0" class="dinput" data-num="' + key + '" aria-label="' + esc(title) + '" value="' + esc(v != null ? v : "") + '" placeholder="' + esc(ph) + '"></div>'
     );
   }
 

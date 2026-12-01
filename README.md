@@ -7,7 +7,7 @@ Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hausp
 ## Stand
 
 - **Übersicht:** Kopfzeile (Datum, Uhrzeit, Wetter, Status), Seitenleiste (Müllkalender, Abfahrten), Raumkacheln nach Stockwerken, Einstellungen (Zahnrad unten rechts gedrückt halten).
-- **Raumansicht** (Raumkachel antippen): Szenen, Heizung mit Drehrad (Ziehen nach rechts = wärmer, gesendet beim Loslassen), Presets, einzelne Heizkörper, 24-h-Temperaturverlauf; Lichter (Tippen schaltet, seitlich Wischen dimmt); Rollläden hochkant (Ziehen stellt die Position ein, Gruppe antippen zeigt die einzelnen).
+- **Raumansicht** (Raumkachel antippen): Szenen, Heizung mit Drehrad (Ziehen nach rechts = kälter, nach links = wärmer, gesendet beim Loslassen), Presets, einzelne Heizkörper, 24-h-Temperaturverlauf; Lichter (Tippen schaltet, seitlich Wischen dimmt); Rollläden hochkant (Ziehen stellt die Position ein, Gruppe antippen zeigt die einzelnen).
 
 - **Energie:** Gas pro Tag mit erwartetem Verbrauch aus der Außentemperatur (Heizgradtage, Ausgleichsgerade über die letzten 30 Tage), Monatssumme mit Abweichung, Prognose für 7 Tage aus der Wettervorhersage, Strom heute je Stunde und aktuelle Leistung. Daten aus den Langzeitstatistiken des Recorders.
 - **Sauger:** Status, Start/Pause/Station, Raumauswahl auf der Karte (passt sich der Bildschirmhöhe an), Saugkraft, Wisch-Einstellungen (Select-Entitäten des Geräts), Wartung (Restlaufzeiten der Verschleißteile, Schlüssel-Symbol, oranger Punkt wenn fällig; Zurücksetzen per Doppeltipp über die Reset-Knöpfe der Roborock-Integration, die in HA aktiviert sein müssen) und Zeitplan.
@@ -21,6 +21,16 @@ Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hausp
 ### Energie einrichten
 
 Einstellungen → „Energie & Sauger“: Gaszähler und Stromzähler (Zählerstand mit `state_class: total_increasing`), aktuelle Leistung, Heizgrenze (Standard 15 °C). Die Außentemperatur kommt aus „Kopfzeile & Leiste“; sie braucht Langzeitstatistik (`state_class: measurement`). Ein Min/Max-Helfer hat das.
+
+### Brenner-Analyse einrichten
+
+Einstellungen → „Energie & Sauger“ → Brenner. Dann hat „Gas – Analyse“ zwei Tabs: **Brenner** und **Modell** (bisherige Analyse).
+
+- **Brenner an** (Pflicht): `binary_sensor`, der an ist, solange der Brenner läuft. Daraus kommen Starts, Lauf- und Pausenlängen und der Zeitstrahl (Rohdaten des Recorders, ca. 10 Tage).
+- **Brennerstarts heute / Brennerlaufzeit heute** (optional): Helfer, die um Mitternacht auf 0 springen, mit Langzeitstatistik. Für den Verlauf über 30 Tage. Die erste Stunde jedes Tages wird übergangen, weil sie noch den Endstand des Vortags enthält.
+- **Energie je Einheit Gas** (kWh/m³), **kleinste und größte Brennerleistung** (kW, Typenschild): Leistung je Lauf, Modulationsbereich und der Hinweis, wenn der Bedarf unter der Mindestleistung liegt. Die Leistung je Lauf kommt aus den Zählerschritten im Lauf, daher braucht der Gaszähler Rohwerte je Impuls.
+- **Kesselrücklauf** (optional, mit **Taupunkt**, Standard 55 °C): Brennwertnutzung = Anteil der Brennzeit mit Rücklauf unter dem Taupunkt.
+- **Speicherladeleitung** (optional): Ein Lauf zählt als Warmwasser, wenn die Leitung währenddessen um mindestens 10 K wärmer wird. Dann zeigt der Zeitstrahl Warmwasser getrennt und die Effizienz den Warmwasseranteil am Gas.
 
 ### Roborock einrichten
 

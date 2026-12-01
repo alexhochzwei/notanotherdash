@@ -5,6 +5,7 @@
 
 import { fmtNum } from "./model.js";
 import { icon } from "./icons.js";
+import { BurnerTab } from "./burner.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
 
 const DAYS = 365; // Lernfenster fürs Modell
@@ -52,7 +53,10 @@ export class EnergyView {
     this.data = null;
     this.hover = null; // Index des Tages im Gasdiagramm
     this.detail = null; // "el" | "gas"
+    this.gasTab = "burner"; // Tab in „Gas – Analyse“: "burner" | "model"
     this.loading = false;
+    this.chartDays = CHART_DAYS;
+    this.burner = new BurnerTab(this);
   }
 
   get hass() {
@@ -206,6 +210,12 @@ export class EnergyView {
       at: now
     };
     this.render();
+    if (this.showsBurner()) this.burner.ensure(true);
+  }
+
+  /** Brenner-Tab sichtbar: Gas-Analyse offen, Brenner eingerichtet und Tab gewählt. */
+  showsBurner() {
+    return this.detail === "gas" && this.gasTab === "burner" && this.burner.enabled();
   }
 
   /** Summe je Teilzähler: heute bzw. über alle geladenen Tage. */
@@ -451,28 +461,46 @@ export class EnergyView {
 
   // ---------- Zweite Ebene ----------
 
-  detailShell(title, body) {
+  detailShell(title, body, tabs) {
     return (
       '<div class="edetail"><div class="sheet edsheet">' +
-      '<div class="chead"><div class="ptitle">' + title + '</div><button class="round" data-closedetail="1" aria-label="Schließen">' + icon("close") + "</button></div>" +
+      '<div class="chead"><div class="ptitle">' + title + "</div>" + (tabs || "") + '<button class="round" data-closedetail="1" aria-label="Schließen">' + icon("close") + "</button></div>" +
       '<div class="edbody">' + body + "</div></div></div>"
     );
   }
 
   gasDetail(past, model, unit, gasToday, meters, now) {
+    // Mit eingerichtetem Brenner zwei Tabs: „Brenner“ und „Modell“ (die bisherige Analyse).
+    if (this.burner.enabled()) {
+      const tab = this.gasTab === "model" ? "model" : "burner";
+      const tabs =
+        '<div class="etabs" role="tablist">' +
+        [["burner", "Brenner"], ["model", "Modell"]]
+          .map((t) => '<button role="tab" aria-selected="' + (tab === t[0]) + '" class="etab' + (tab === t[0] ? " on" : "") + '" data-gtab="' + t[0] + '">' + t[1] + "</button>")
+          .join("") +
+        "</div>";
+      const body =
+        tab === "burner"
+          ? this.burner.render({ rows: past, model: model, unit: unit, gasToday: gasToday, now: now })
+          : this.gasModelBody(past, model, unit, gasToday, meters, now);
+      return this.detailShell("Gas – Analyse", body, tabs);
+    }
+    return this.detailShell("Gas – Analyse", this.gasModelBody(past, model, unit, gasToday, meters, now));
+  }
+
+  gasModelBody(past, model, unit, gasToday, meters, now) {
     const todayStart = midnight(now);
     const from = midnight(now, -CHART_DAYS);
     const last = past.filter((r) => r.start >= from);
     const total30 = last.reduce((a, r) => a + r.gas, 0) + (gasToday || 0);
     const p30 = this.gasSplit(total30, model, meters.heat, from, (now - from) / 86400000);
     const pToday = this.gasSplit(gasToday, model, meters.heat, todayStart, (now - todayStart) / 86400000);
-    return this.detailShell(
-      "Gas – Analyse",
+    return (
       '<div class="erow"><div class="card">' +
-        '<div class="ctitle">Nach Verwendung · heute</div>' + this.partsList(pToday, unit) +
-        '<div class="ctitle" style="margin-top:16px">Letzte ' + CHART_DAYS + " Tage</div>" + this.partsList(p30, unit) +
-        '<div class="cap" style="margin-top:12px">Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.</div></div>' +
-        '<div class="card escatter">' + this.scatter(past, model, unit) + "</div></div>"
+      '<div class="ctitle">Nach Verwendung · heute</div>' + this.partsList(pToday, unit) +
+      '<div class="ctitle" style="margin-top:16px">Letzte ' + CHART_DAYS + " Tage</div>" + this.partsList(p30, unit) +
+      '<div class="cap" style="margin-top:12px">Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.</div></div>' +
+      '<div class="card escatter">' + this.scatter(past, model, unit) + "</div></div>"
     );
   }
 
@@ -684,6 +712,14 @@ export class EnergyView {
         this.detail = b.getAttribute("data-detail");
         this.hover = null;
         this.render();
+        if (this.showsBurner()) this.burner.ensure(false);
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-gtab]"), (b) => {
+      b.onclick = () => {
+        this.gasTab = b.getAttribute("data-gtab");
+        this.render();
+        if (this.showsBurner()) this.burner.ensure(false);
       };
     });
     Array.prototype.forEach.call(el.querySelectorAll("[data-closedetail]"), (b) => {
