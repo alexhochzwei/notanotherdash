@@ -22,6 +22,10 @@ Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hausp
 
 Einstellungen → „Energie & Sauger“: Gaszähler und Stromzähler (Zählerstand mit `state_class: total_increasing`), aktuelle Leistung, Heizgrenze (Standard 15 °C). Die Außentemperatur kommt aus „Kopfzeile & Leiste“; sie braucht Langzeitstatistik (`state_class: measurement`). Ein Min/Max-Helfer hat das.
 
+### Handy
+
+Unter 600 px Breite stellt sich das Dashboard automatisch auf eine Spalte um (z. B. iPhone hochkant in der Companion App): Kopfzeile mit Uhr, Wetter, Zahnrad und wischbaren Chips; Müll und Abfahrten als Karte über den Räumen; Raumkacheln in 2 Spalten; Leiste unten über die ganze Breite. Raumansicht und Gas-Analyse füllen den Bildschirm, Klima zeigt eine Raumkarte je Zeile mit dem Soll-Rad rechts. Einstellungen und Daten sind dieselben wie auf dem Tablet.
+
 ### Brenner-Analyse einrichten
 
 Einstellungen → „Energie & Sauger“ → Brenner. Dann hat „Gas – Analyse“ zwei Tabs: **Brenner** und **Modell** (bisherige Analyse).

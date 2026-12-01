@@ -234,7 +234,7 @@ export class ClimateView extends BaseView {
       .join("");
 
     el.innerHTML =
-      '<div class="phead"><div><div class="ptitle">Klima</div><div class="cap">' + heating + " von " + rooms.length + " Räumen heizen</div></div>" +
+      '<div class="phead wide"><div><div class="ptitle">Klima</div><div class="cap">' + heating + " von " + rooms.length + " Räumen heizen</div></div>" +
       this.awayChip() +
       this.guestChip() +
       (presets.length

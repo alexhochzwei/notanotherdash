@@ -23,6 +23,8 @@ import {
   domainOf
 } from "./lib/model.js";
 
+/** Ab dieser Breite abwärts stellt sich das Dashboard auf Handy-Ansicht um (gleich wie in styles.js). */
+const MOBILE_MQ = "(max-width: 600px)";
 const LONG_PRESS_MS = 600;
 const REGISTRY_EVENTS = ["area_registry_updated", "floor_registry_updated", "device_registry_updated", "entity_registry_updated"];
 const SOON = "Folgt in einem der nächsten Schritte";
@@ -371,9 +373,9 @@ class NotAnotherDashPanel extends HTMLElement {
       "</style>" +
       '<div class="root" lang="de">' +
       '<div class="glow" aria-hidden="true"></div>' +
-      '<header><div><div class="lbl date"></div><div class="clock"></div></div>' +
+      '<div class="home"><header><div><div class="lbl date"></div><div class="clock"></div></div>' +
       '<div class="weather"></div><div class="chips"></div></header>' +
-      '<div class="body"><aside class="side" aria-label="Erinnerungen und Abfahrten"></aside><main class="rooms"></main></div>' +
+      '<div class="body"><aside class="side" aria-label="Erinnerungen und Abfahrten"></aside><main class="rooms"></main></div></div>' +
       '<section class="view" aria-live="polite"></section>' +
       '<nav class="dock" aria-label="Bereiche">' +
       this._dockBtn("home", "Übersicht", "home", true) +
@@ -409,6 +411,20 @@ class NotAnotherDashPanel extends HTMLElement {
       if (c && c.getAttribute("data-chip") === "scenes") this._showView("scenes");
     });
     this._bindGear(sr.querySelector(".gear"));
+    // Schmale Bildschirme (Handy): Zahnrad oben im Kopf statt unten rechts, wo die Leiste liegt.
+    if (window.matchMedia) {
+      const mq = window.matchMedia(MOBILE_MQ);
+      const place = () => {
+        const gear = sr.querySelector(".gear");
+        const root = sr.querySelector(".root");
+        if (!gear || !root) return;
+        if (mq.matches) sr.querySelector(".home > header").appendChild(gear);
+        else root.insertBefore(gear, sr.querySelector(".roomsheet"));
+      };
+      place();
+      if (mq.addEventListener) mq.addEventListener("change", place);
+      else if (mq.addListener) mq.addListener(place);
+    }
     this._roomView = new RoomView({
       el: sr.querySelector(".roomsheet"),
       hass: () => this._hass,
