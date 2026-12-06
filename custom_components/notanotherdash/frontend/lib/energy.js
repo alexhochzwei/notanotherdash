@@ -3,7 +3,7 @@
 // zweiten Ebene („Analyse“).
 // Daten aus den Langzeit-Statistiken des Recorders (keine eigene Speicherung).
 
-import { fmtNum } from "./model.js";
+import { fmtNum, deviceState, shortName } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
@@ -57,6 +57,21 @@ export class EnergyView {
     this.loading = false;
     this.chartDays = CHART_DAYS;
     this.burner = new BurnerTab(this);
+    this.devSort = "now";
+    this.visible = false;
+  }
+
+  /** Geräte mit Leistungs- oder Energiesensor für die Verbraucherliste. */
+  consumers() {
+    const model = this.host.model ? this.host.model() : null;
+    const all = (model && model.devices) || {};
+    return Object.keys(all)
+      .map((k) => all[k])
+      .filter((d) => (d.power || d.energy) && (!this.host.devCfg || this.host.devCfg(d.key).energy !== false));
+  }
+
+  devicesChanged() {
+    if (this.visible) this.render();
   }
 
   get hass() {
@@ -64,6 +79,7 @@ export class EnergyView {
   }
 
   show() {
+    this.visible = true;
     this.render();
     this.load();
     clearInterval(this.timer);
@@ -71,6 +87,7 @@ export class EnergyView {
   }
 
   hide() {
+    this.visible = false;
     clearInterval(this.timer);
     this.timer = null;
     this.detail = null;
@@ -78,7 +95,12 @@ export class EnergyView {
 
   watched() {
     const p = this.host.settings().power_entity;
-    return p ? [p] : [];
+    const ids = p ? [p] : [];
+    this.consumers().forEach((d) => {
+      ids.push(d.id);
+      if (d.power) ids.push(d.power);
+    });
+    return ids;
   }
 
   async stats(ids, period, start, end, types, units) {
@@ -193,7 +215,15 @@ export class EnergyView {
       this.stats(parts, "day", midnight(now, -CHART_DAYS), now, ["change"], { energy: "kWh" }),
       this.stats(temp ? [temp] : [], "hour", midnight(now), now, ["mean"]),
       this.hourlyForecast(),
-      this.stats(tempOld ? [tempOld] : [], "day", midnight(now, -DAYS), now, ["mean"])
+      this.stats(tempOld ? [tempOld] : [], "day", midnight(now, -DAYS), now, ["mean"]),
+      this.stats(
+        this.consumers().map((x) => x.energy).filter(Boolean),
+        "day",
+        Math.min(midnight(now), new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime()),
+        now,
+        ["change"],
+        { energy: "kWh" }
+      )
     ]);
     this.loading = false;
     this.data = {
@@ -207,6 +237,7 @@ export class EnergyView {
       meters: m,
       tempHours: temp ? r[7][temp] || [] : [],
       tempFc: r[8] || [],
+      devEnergy: r[10] || {},
       at: now
     };
     this.render();
@@ -234,7 +265,7 @@ export class EnergyView {
     const el = this.host.el;
     if (!st.gas_entity && !st.electricity_entity && !st.power_entity) {
       el.innerHTML =
-        '<div class="ehint">Wähle in den Einstellungen unter „Energie &amp; Sauger“ deinen Gaszähler, Stromzähler und die Außentemperatur. Das Zahnrad unten rechts gedrückt halten.</div>';
+        '<div class="ehint">Wähle in den Einstellungen unter „Energie“ deinen Gaszähler, Stromzähler und die Außentemperatur. Das Zahnrad unten rechts gedrückt halten.</div>';
       return;
     }
     const now = Date.now();
@@ -376,10 +407,70 @@ export class EnergyView {
           "</div></div>"
         : "");
 
+    html += this.consumersCard(now, power, powerUnit);
+
     if (this.detail === "gas" && st.gas_entity) html += this.gasDetail(past, model, gasUnit, gasToday, meters, now);
     if (this.detail === "el" && st.electricity_entity) html += this.elDetail(d.elDays, elUnit, elToday, pr, meters, now);
     el.innerHTML = html;
     this.bind();
+  }
+
+  /** Verbraucherliste: alle Geräte mit Messung, sortiert nach Leistung jetzt, heute oder Monat. */
+  consumersCard(now, housePower, powerUnit) {
+    const list = this.consumers();
+    if (!list.length) return "";
+    const states = this.hass.states;
+    const d = this.data || {};
+    const day0 = midnight(now);
+    const m0 = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime();
+    const timers = (this.host.timers && this.host.timers()) || {};
+    const rows = list.map((dev) => {
+      const ds = deviceState(dev, states, this.host.devCfg ? this.host.devCfg(dev.key) : {}, timers[dev.id], now);
+      const ser = (d.devEnergy || {})[dev.energy] || [];
+      const has = dev.energy && d.devEnergy;
+      return {
+        dev: dev,
+        ds: ds,
+        now: ds.w,
+        today: has ? sumChange(ser.filter((x) => startOf(x) >= day0)) : null,
+        month: has ? sumChange(ser.filter((x) => startOf(x) >= m0)) : null
+      };
+    });
+    const key = this.devSort;
+    rows.sort((a, b) => (b[key] || 0) - (a[key] || 0) || a.dev.name.localeCompare(b.dev.name, "de"));
+    const top = Math.max.apply(null, rows.map((r) => r[key] || 0).concat([0.0001]));
+    const measured = rows.reduce((a, r) => a + (r.now || 0), 0);
+    const hw = housePower != null && isFinite(housePower) ? (powerUnit === "kW" ? housePower * 1000 : housePower) : null;
+    const k = (v) => (v == null ? "–" : fmtNum(v, v < 10 ? 2 : 1) + " kWh");
+    const wTxt = (v) => (v == null ? "–" : v >= 1000 ? fmtNum(v / 1000, 2) + " kW" : fmtNum(v, v < 10 ? 1 : 0) + " W");
+    const areaName = (id) => (this.host.areaName ? this.host.areaName(id) : "");
+    const seg = [["now", "Jetzt"], ["today", "Heute"], ["month", "Monat"]]
+      .map((t) => '<button class="' + (key === t[0] ? "on" : "") + '" data-devsort="' + t[0] + '">' + t[1] + "</button>")
+      .join("");
+    let summary = "";
+    if (hw != null && hw > 0) summary = wTxt(measured) + " von " + wTxt(hw) + " einzeln gemessen (" + Math.min(100, Math.round((measured / hw) * 100)) + " %)";
+    return (
+      '<div class="erow one"><div class="card"><div class="chead"><div class="ctitle">Verbraucher</div><div class="seg">' + seg + "</div></div>" +
+      (summary ? '<div class="cap" style="margin-top:4px">' + summary + "</div>" : "") +
+      '<div class="cons"><div class="chd"><span></span><span></span><span>Jetzt</span><span>Heute</span><span>Monat</span></div>' +
+      rows
+        .map((r) => {
+          const v = r[key] || 0;
+          const col = r.dev.icon === "heater" ? "#ff8f5c" : r.ds.state === "standby" ? "#a9c6ff" : "#f2a65a";
+          return (
+            '<div class="crow' + (r.ds.state === "unavailable" ? " na" : "") + '"><span class="nm"><b>' + esc(r.dev.name) + "</b><small>" +
+            esc([areaName(r.dev.area), r.ds.state === "unavailable" ? "nicht erreichbar" : r.ds.state === "standby" ? "Standby" : r.ds.on ? "an" : "aus"].filter(Boolean).join(" · ")) +
+            '</small></span><span class="bar"><i style="width:' + ((v / top) * 100).toFixed(1) + "%;background:" + col + '"></i></span>' +
+            "<span>" + wTxt(r.now) + "</span><span>" + k(r.today) + "</span><span>" + k(r.month) + "</span></div>"
+          );
+        })
+        .join("") +
+      (hw != null && hw > measured
+        ? '<div class="crow rest"><span class="nm"><b>Nicht einzeln gemessen</b><small>Stromzähler minus Steckdosen</small></span><span class="bar"><i style="width:' +
+          (key === "now" ? Math.min(100, ((hw - measured) / top) * 100).toFixed(1) : 0) + '%;background:rgba(245,238,233,.3)"></i></span><span>' + wTxt(hw - measured) + "</span><span></span><span></span></div>"
+        : "") +
+      "</div></div></div>"
+    );
   }
 
   /** Gas aufteilen: Warmwasser (Grundlast, anteilig zur Tageszeit) und Heizung nach Thermostat-Energie je Raum. */
@@ -688,6 +779,12 @@ export class EnergyView {
 
   bind() {
     const el = this.host.el;
+    Array.prototype.forEach.call(el.querySelectorAll("[data-devsort]"), (b) => {
+      b.onclick = () => {
+        this.devSort = b.getAttribute("data-devsort");
+        this.render();
+      };
+    });
     Array.prototype.forEach.call(el.querySelectorAll("[data-day]"), (s) => {
       const i = parseInt(s.getAttribute("data-day"), 10);
       const on = () => {

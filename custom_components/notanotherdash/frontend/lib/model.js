@@ -45,7 +45,9 @@ export function buildModel(reg, settings, states) {
       presence: [],
       cameras: [],
       scenes: [],
-      co2: []
+      co2: [],
+      devices: [],
+      devWatch: []
     };
   });
 
@@ -76,6 +78,16 @@ export function buildModel(reg, settings, states) {
     }
   });
 
+  const devices = {};
+  listDevices(reg, states, settings, reg.labels).forEach((d) => {
+    const room = !d.hidden && d.area && rooms[d.area];
+    if (!room) return;
+    room.devices.push(d.id);
+    room.devWatch.push(d.id);
+    if (d.power) room.devWatch.push(d.power);
+    devices[d.id] = d;
+  });
+
   const floorsById = {};
   const floors = (reg.floors || []).map((f) => (floorsById[f.floor_id] = { id: f.floor_id, name: f.name, level: f.level, rooms: [] }));
   const noFloor = { id: null, name: floors.length ? "Ohne Stockwerk" : "", level: null, rooms: [] };
@@ -94,7 +106,7 @@ export function buildModel(reg, settings, states) {
   const sorted = floors.slice().sort((a, b) => floorRank(a.level) - floorRank(b.level));
   const result = sorted.filter((f) => f.rooms.length);
   if (noFloor.rooms.length) result.push(noFloor);
-  return { floors: result, rooms: rooms, looseScenes: looseScenes };
+  return { floors: result, rooms: rooms, looseScenes: looseScenes, devices: devices };
 }
 
 function floorRank(level) {
@@ -104,7 +116,7 @@ function floorRank(level) {
 
 /** Alle Entitäten, die eine Raumkachel braucht (für gezielte Aktualisierung). */
 export function roomEntities(room) {
-  const ids = [].concat(room.lights, room.covers, room.climates, room.windows, room.presence, room.cameras, room.co2);
+  const ids = [].concat(room.lights, room.covers, room.climates, room.windows, room.presence, room.cameras, room.co2, room.devWatch || []);
   if (room.tempSensor) ids.push(room.tempSensor);
   if (room.humSensor) ids.push(room.humSensor);
   return ids;
@@ -533,4 +545,193 @@ export function fmtWhen(d, now) {
   if (diff === 1) return "morgen " + hm;
   if (diff > 1 && diff < 7) return WD[d.getDay()] + " " + hm;
   return d.getDate() + "." + (d.getMonth() + 1) + ". " + hm;
+}
+
+// ---------- Geräte (Schaltsteckdosen, Ventile) ----------
+// Ein Gerät ist der Hauptschalter eines HA-Geräts: switch- oder valve-Entität ohne Entitätskategorie,
+// die den Namen des Geräts trägt (kein eigener Name, z. B. switch.liv_tv). Nebenschalter wie
+// „Kindersicherung“ oder „LED“ haben einen eigenen Namen und erscheinen nicht.
+// Verhalten kommt aus Labels in HA, damit es für jedes Dashboard gilt.
+
+export const BEHAVIORS = [
+  { key: "normal", label: "Normal", desc: "Tippen schaltet sofort" },
+  { key: "timer", label: "Mit Timer", desc: "Beim Einschalten Dauer wählen", labelName: "Dashboard Timer", labelId: "dashboard_timer" },
+  { key: "protected", label: "Geschützt", desc: "Schalten nur mit Rückfrage", labelName: "Dashboard geschützt", labelId: "dashboard_geschutzt" },
+  { key: "display", label: "Nur Anzeige", desc: "Status und Leistung, kein Schalter", labelName: "Dashboard nur Anzeige", labelId: "dashboard_nur_anzeige" },
+  { key: "schedule", label: "Mit Zeitplan", desc: "Täglich ein und aus, z. B. Pflanzenlicht", labelName: "Dashboard Zeitplan", labelId: "dashboard_zeitplan" }
+];
+
+export const DEVICE_ICONS = [
+  ["plug", "Steckdose"],
+  ["tv", "Fernseher"],
+  ["monitor", "Computer"],
+  ["server", "Server"],
+  ["router", "Router"],
+  ["heater", "Heizlüfter"],
+  ["bulb", "Lampe"],
+  ["sun", "Pflanzenlicht"],
+  ["drop", "Wasser"],
+  ["fan", "Ventilator"]
+];
+
+const ENERGY_SKIP = /_(today|yesterday|month|week|year|returned|export|produced)$/;
+
+/** Label-IDs der Verhaltensarten aus dem Label-Register (nach Name), sonst die üblichen IDs. */
+export function behaviorLabels(labels) {
+  const byName = {};
+  (labels || []).forEach((l) => (byName[String(l.name || "").toLowerCase()] = l.label_id));
+  const out = {};
+  BEHAVIORS.forEach((b) => {
+    if (b.labelName) out[b.key] = byName[b.labelName.toLowerCase()] || b.labelId;
+  });
+  return out;
+}
+
+function devIcon(name, cfg) {
+  if (cfg && cfg.icon) return cfg.icon;
+  const n = String(name || "").toLowerCase();
+  if (/\btv\b|fernseh/.test(n)) return "tv";
+  if (/server|pve|nas\b/.test(n)) return "server";
+  if (/router|modem|switch\b/.test(n)) return "router";
+  if (/heizl|heater|radiator/.test(n)) return "heater";
+  if (/pc\b|desk|computer|schreibtisch|monitor/.test(n)) return "monitor";
+  if (/wasser|water|ventil|valve/.test(n)) return "drop";
+  if (/lamp|licht|light|grow/.test(n)) return "bulb";
+  if (/l[üu]fter|fan\b/.test(n)) return "fan";
+  return "plug";
+}
+
+/**
+ * Alle Geräte mit Hauptschalter, auch ausgeblendete (für die Einstellungen).
+ * Ergebnis: [{id, device, area, name, power, energy, flow, battery, status, problems, behavior, hidden, icon}]
+ */
+export function listDevices(reg, states, settings, labels) {
+  settings = settings || {};
+  states = states || {};
+  const hideLabel = settings.hide_label || DEFAULT_HIDE_LABEL;
+  const bl = behaviorLabels(labels);
+  const devs = {};
+  (reg.devices || []).forEach((d) => (devs[d.id] = d));
+  const byDevice = {};
+  (reg.entities || []).forEach((e) => {
+    if (e.device_id) (byDevice[e.device_id] = byDevice[e.device_id] || []).push(e);
+  });
+  const cls = (e) => {
+    const st = states[e.entity_id];
+    return e.device_class || e.original_device_class || (st && st.attributes && st.attributes.device_class) || null;
+  };
+  const out = [];
+  (reg.entities || []).forEach((e) => {
+    const domain = domainOf(e.entity_id);
+    if (domain !== "switch" && domain !== "valve") return;
+    if (e.disabled_by || e.entity_category) return;
+    const main = !e.device_id || (!e.name && !e.original_name);
+    if (!main) return;
+    const d = e.device_id ? devs[e.device_id] : null;
+    if (d && d.disabled_by) return;
+    const sib = e.device_id ? byDevice[e.device_id] || [] : [];
+    const live = sib.filter((x) => !x.disabled_by && states[x.entity_id]);
+    const pick = (fn) => {
+      const x = live.filter(fn)[0];
+      return x ? x.entity_id : null;
+    };
+    const sensor = (x) => domainOf(x.entity_id) === "sensor";
+    const power = pick((x) => sensor(x) && cls(x) === "power");
+    const energy = pick((x) => {
+      if (!sensor(x) || cls(x) !== "energy" || ENERGY_SKIP.test(x.entity_id)) return false;
+      const sc = states[x.entity_id].attributes.state_class;
+      return sc === "total_increasing" || sc === "total";
+    });
+    const flow = pick((x) => sensor(x) && cls(x) === "volume_flow_rate");
+    const battery = pick((x) => sensor(x) && cls(x) === "battery");
+    const status = pick((x) => sensor(x) && /_(current_)?device_status$/.test(x.entity_id));
+    const daily = pick((x) => sensor(x) && /daily.*volume|volume.*daily|_today$/.test(x.entity_id) && /^(l|L|m³)$/.test(states[x.entity_id].attributes.unit_of_measurement || ""));
+    const problems = live.filter((x) => domainOf(x.entity_id) === "binary_sensor" && cls(x) === "problem").map((x) => x.entity_id);
+    const labelsOf = [].concat(e.labels || [], d ? d.labels || [] : []);
+    let behavior = "normal";
+    ["display", "protected", "timer", "schedule"].forEach((k) => {
+      if (behavior === "normal" && labelsOf.indexOf(bl[k]) >= 0) behavior = k;
+    });
+    const so = states[e.entity_id];
+    const name = (d && (d.name_by_user || d.name)) || (so && so.attributes.friendly_name) || e.entity_id;
+    const cfg = (settings.devices || {})[d ? d.id : e.entity_id] || {};
+    out.push({
+      id: e.entity_id,
+      key: d ? d.id : e.entity_id,
+      device: d ? d.id : null,
+      area: e.area_id || (d ? d.area_id : null) || null,
+      name: name,
+      model: d ? [d.manufacturer, d.model_id || d.model].filter(Boolean).join(" ") : "",
+      power: power,
+      energy: energy,
+      flow: flow,
+      valve: !!flow || domain === "valve",
+      battery: battery,
+      status: status,
+      daily: daily,
+      problems: problems,
+      behavior: behavior,
+      hidden: labelsOf.indexOf(hideLabel) >= 0 || !!e.hidden_by,
+      icon: devIcon(name, cfg)
+    });
+  });
+  return out.sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+
+/** Leistung in W (oder null). kW-Sensoren werden umgerechnet. */
+export function watts(so) {
+  if (!so) return null;
+  const v = num(so.state);
+  if (v == null) return null;
+  const u = (so.attributes && so.attributes.unit_of_measurement) || "W";
+  return u === "kW" ? v * 1000 : v;
+}
+
+/**
+ * Zustand eines Geräts: on/standby/off/unavailable, Leistung, Text für die Kachel.
+ * Standby-Erkennung (cfg.standby = {off, standby} in W): an der Steckdose an, aber wenig Leistung.
+ */
+export function deviceState(dev, states, cfg, timer, now) {
+  cfg = cfg || {};
+  const so = states[dev.id];
+  const w = dev.power ? watts(states[dev.power]) : null;
+  if (!so || so.state === "unavailable" || so.state === "unknown") return { state: "unavailable", on: false, w: null, text: "Nicht erreichbar" };
+  const isOn = so.state === "on" || so.state === "open" || so.state === "opening";
+  let state = isOn ? "on" : "off";
+  const sb = cfg.standby;
+  if (isOn && sb && sb.enabled !== false && w != null) {
+    const offW = num(sb.off) != null ? num(sb.off) : 2;
+    const sbW = num(sb.standby) != null ? num(sb.standby) : 15;
+    if (w < offW) state = "idle";
+    else if (w < sbW) state = "standby";
+  }
+  const label = dev.valve ? { on: "Offen", off: "Zu", standby: "Offen", idle: "Offen" } : { on: "An", off: "Aus", standby: "Standby", idle: "Aus" };
+  const parts = [label[state]];
+  if (w != null && (isOn || w > 0)) parts.push(fmtNum(w, w < 10 ? 1 : 0) + " W");
+  const base = parts.join(" · ");
+  let left = null;
+  if (timer && timer.end && isOn) {
+    left = Math.max(0, Math.ceil((Date.parse(timer.end) - (now || Date.now())) / 60000));
+    parts.push("noch " + fmtMin(left));
+  }
+  return { state: state, on: isOn, active: state === "on", w: w, left: left, text: parts.join(" · "), base: base };
+}
+
+export function fmtMin(min) {
+  if (min < 60) return min + " min";
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h + " h" + (m ? " " + m + " min" : "");
+}
+
+/** Ein- und Ausschaltzeit eines Zeitplans als Minuten des Tages (Aus kann über Mitternacht gehen). */
+export function planWindow(plan) {
+  if (!plan || !plan.on) return null;
+  const m = /^(\d{1,2}):(\d{2})/.exec(plan.on);
+  const hours = num(plan.hours);
+  if (!m || hours == null || hours <= 0 || hours >= 24) return null;
+  const on = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  const off = (on + Math.round(hours * 60)) % 1440;
+  const hm = (x) => ("0" + Math.floor(x / 60)).slice(-2) + ":" + ("0" + (x % 60)).slice(-2);
+  return { on: on, off: off, hours: hours, onText: hm(on), offText: hm(off) };
 }

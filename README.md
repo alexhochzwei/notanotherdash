@@ -18,9 +18,23 @@ Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hausp
 - **Zweite Ebene in der Raumansicht:** Pfeil in der Heizungskarte (jedes Thermostat einzeln, Betriebsart, Presets, Standards = Preset-Temperaturen, sofern das Thermostat sie als `number`-Entitäten anbietet wie Versatile Thermostat) und langes Drücken auf ein Licht (Helligkeit, Farbtemperatur, Farbe).
 - **Abfahrten:** ganze Haltestelle der Integration [ha_departures](https://github.com/alex-jung/ha-departures) (alle Linien zusammengeführt, Verspätung, Ausfälle) oder einzelne Sensoren.
 
+### Geräte (Schaltsteckdosen, Ventile)
+
+Jeder Hauptschalter eines Geräts erscheint als Kachel in seinem Raum, neben den Lichtern: `switch`- oder `valve`-Entität ohne Entitätskategorie und ohne eigenen Namen (z. B. `switch.liv_tv`). Nebenschalter wie Kindersicherung, LED oder Netzwerkanzeige erscheinen nicht. Leistung, Energie, Durchfluss und Batterie kommen von Sensoren am selben Gerät.
+
+- **Verhalten** (Label am Gerät in HA, einstellbar unter Einstellungen → Geräte): **Normal** (Tippen schaltet), **Mit Timer** (beim Einschalten Dauer wählen, die Integration schaltet nach Ablauf aus, auch ohne offenes Dashboard und über einen Neustart hinweg), **Geschützt** (Schalten nur über die Detailansicht mit Rückfrage), **Nur Anzeige**, **Mit Zeitplan** (täglich ein und aus, eingestellt in der Raumansicht; geschaltet wird an den Grenzen wie bei einer Automation). Die Labels („Dashboard Timer“, „Dashboard geschützt“, „Dashboard nur Anzeige“, „Dashboard Zeitplan“) legt das Dashboard bei Bedarf selbst an.
+- **Standby-Erkennung** je Gerät: An, Standby oder Aus nach der gemessenen Leistung (Schwellen einstellbar). Standby zählt nicht als laufendes Gerät.
+- **Ventile** (Gerät mit Durchflusssensor): Karte „Bewässerung“ mit „Jetzt gießen“ für 1–10 min, Status, Tagesmenge und Batterie.
+- **Langes Drücken** auf eine Gerätekachel: Leistung der letzten 24 h, kWh heute, gestern und im Monat, Schutzmeldungen (z. B. Shelly Überhitzung).
+- **Übersicht:** laufende Geräte als Hinweis auf der Raumkachel, Chip „Geräte“ mit Anzahl und Leistung. **Energie:** Karte „Verbraucher“, sortierbar nach Leistung jetzt, heute oder Monat, mit dem nicht einzeln gemessenen Rest.
+
+### Einstellungen
+
+Aufgebaut wie die iPad-Einstellungen: Seitenleiste mit Suche und Bereichen (Darstellung, Kopfzeile & Erinnerungen, Räume, Geräte, Anwesenheit, Energie, Gas & Brenner, Sauger), rechts gruppierte Listen. Unter „Geräte“ alle Geräte nach Raum oder Verhalten; je Gerät Name und Raum (direkt in HA), Symbol, Verhalten, Standby-Erkennung und Anzeige. Neue Geräte ohne Verhalten werden oben vorgeschlagen. Auf dem Handy erst die Liste, dann die Seite mit Zurück-Knopf.
+
 ### Energie einrichten
 
-Einstellungen → „Energie & Sauger“: Gaszähler und Stromzähler (Zählerstand mit `state_class: total_increasing`), aktuelle Leistung, Heizgrenze (Standard 15 °C). Die Außentemperatur kommt aus „Kopfzeile & Leiste“; sie braucht Langzeitstatistik (`state_class: measurement`). Ein Min/Max-Helfer hat das.
+Einstellungen → „Energie“: Gaszähler und Stromzähler (Zählerstand mit `state_class: total_increasing`), aktuelle Leistung, Heizgrenze (Standard 15 °C). Die Außentemperatur kommt aus „Kopfzeile & Erinnerungen“; sie braucht Langzeitstatistik (`state_class: measurement`). Ein Min/Max-Helfer hat das.
 
 ### Handy
 
@@ -28,7 +42,7 @@ Unter 600 px Breite stellt sich das Dashboard automatisch auf eine Spalte um (z.
 
 ### Brenner-Analyse einrichten
 
-Einstellungen → „Energie & Sauger“ → Brenner. Dann hat „Gas – Analyse“ zwei Tabs: **Brenner** und **Modell** (bisherige Analyse).
+Einstellungen → „Gas & Brenner“. Dann hat „Gas – Analyse“ zwei Tabs: **Brenner** und **Modell** (bisherige Analyse).
 
 - **Brenner an** (Pflicht): `binary_sensor`, der an ist, solange der Brenner läuft. Daraus kommen Starts, Lauf- und Pausenlängen und der Zeitstrahl (Rohdaten des Recorders, ca. 10 Tage).
 - **Brennerstarts heute / Brennerlaufzeit heute** (optional): Helfer, die um Mitternacht auf 0 springen, mit Langzeitstatistik. Für den Verlauf über 30 Tage. Die erste Stunde jedes Tages wird übergangen, weil sie noch den Endstand des Vortags enthält.
@@ -40,7 +54,7 @@ Einstellungen → „Energie & Sauger“ → Brenner. Dann hat „Gas – Analys
 
 Für die interaktive Karte die Integration [Roborock Custom Map](https://github.com/Python-roborock/RoborockCustomMap) installieren (HACS, benutzerdefiniertes Repository). Sie liefert eine Bild-Entität (`image.…_custom`) mit Kalibrierungspunkten und Raumumrissen; das Dashboard findet sie automatisch und legt die Raumnamen auf die Karte. Antippen wählt Räume aus.
 
-Einstellungen → „Energie & Sauger“: Saugroboter wählen, „Räume laden“ (aus der Karte und `roborock.get_maps`) und jedem Bereich seinen Roborock-Raum zuordnen; daraus kommen die Namen auf der Karte. Gereinigt wird mit `vacuum.send_command` / `app_segment_clean`.
+Einstellungen → „Sauger“: Saugroboter wählen, „Räume laden“ (aus der Karte und `roborock.get_maps`) und jedem Bereich seinen Roborock-Raum zuordnen; daraus kommen die Namen auf der Karte. Gereinigt wird mit `vacuum.send_command` / `app_segment_clean`.
 
 ### Anwesenheit und Abwesenheit
 

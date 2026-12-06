@@ -217,7 +217,7 @@ export class VacuumView {
     const id = st.vacuum_entity;
     const v = id ? this.hass.states[id] : null;
     if (!v) {
-      el.innerHTML = '<div class="ehint">Wähle in den Einstellungen unter „Energie &amp; Sauger“ deinen Saugroboter und ordne seine Räume deinen Bereichen zu. Das Zahnrad unten rechts gedrückt halten.</div>';
+      el.innerHTML = '<div class="ehint">Wähle in den Einstellungen unter „Sauger“ deinen Saugroboter und ordne seine Räume deinen Bereichen zu. Das Zahnrad unten rechts gedrückt halten.</div>';
       return;
     }
     const a = v.attributes || {};
@@ -249,7 +249,7 @@ export class VacuumView {
           .join("") +
         "</div>";
     } else {
-      rooms = '<div class="ehint small">Noch keine Räume zugeordnet. In den Einstellungen unter „Energie &amp; Sauger“ lädst du die Räume des Roborock und ordnest sie deinen Bereichen zu.</div>';
+      rooms = '<div class="ehint small">Noch keine Räume zugeordnet. In den Einstellungen unter „Sauger“ lädst du die Räume des Roborock und ordnest sie deinen Bereichen zu.</div>';
     }
 
     const fans = (a.fan_speed_list || [])

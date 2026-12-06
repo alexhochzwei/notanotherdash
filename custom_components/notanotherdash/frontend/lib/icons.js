@@ -37,7 +37,22 @@ const P = {
   play: '<path d="M8 5l11 7-11 7z"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
-  away: '<path d="M4 11l8-7 8 7M6 9.5V20h5"/><path d="M15 14h6M18 11l3 3-3 3"/>'
+  away: '<path d="M4 11l8-7 8 7M6 9.5V20h5"/><path d="M15 14h6M18 11l3 3-3 3"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/>',
+  tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',
+  server: '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/>',
+  router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M8 13V8M16 13V8M7 16.5h.01"/>',
+  heater: '<rect x="4" y="5" width="16" height="13" rx="3"/><path d="M8 9v5M12 9v5M16 9v5M7 21v-3M17 21v-3"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2 3 0 5M14 12c4 0 7 1 7 4 0 2-3 2-5 0M12 14c0 4-1 7-4 7-2 0-2-3 0-5M10 12c-4 0-7-1-7-4 0-2 3-2 5 0"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/>',
+  power: '<path d="M12 3v9M6.3 7.5a8 8 0 1 0 11.4 0"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+  paint: '<circle cx="12" cy="12" r="8.5"/><path d="M9 10h.01M14 8.5h.01M12 20.5a2.5 2.5 0 0 1 0-5h3.5"/>',
+  layout: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'
 };
 
 export function icon(name, cls) {

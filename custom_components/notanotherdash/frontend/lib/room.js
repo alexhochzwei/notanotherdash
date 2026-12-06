@@ -15,7 +15,11 @@ import {
   snap,
   historyPoints,
   graphPaths,
-  shortName
+  shortName,
+  deviceState,
+  planWindow,
+  fmtMin,
+  watts
 } from "./model.js";
 
 const DRAG_START_PX = 8;
@@ -25,6 +29,10 @@ const DIAL = { cx: 138, cy: 400, r: 330, degPerK: 7, pxPerK: 40 };
 const HISTORY_HOURS = 24;
 const GRAPH_H = 50; // Höhe des Temperaturverlaufs zwischen Sollwert und Drehrad (px)
 const GRAPH_HALF_K = 1.5; // Temperaturachse ±1,5 K um den Sollwert, bei Bedarf erweitert
+const TIMER_MIN = [15, 30, 60, 120];
+const VALVE_MIN = [1, 2, 5, 10];
+const PLAN_HOURS = [18, 16, 12];
+const VALVE_STATUS = { normal: "Bereit", water_shortage: "Wassermangel", water_leakage: "Leck erkannt", frost: "Frostschutz", low_battery: "Batterie schwach" };
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -136,7 +144,7 @@ export class RoomView {
     const allOff = room.lights.length ? '<button class="scene" data-alloff="1">Alles aus</button>' : "";
 
     const hasHeat = room.climates.length > 0;
-    const right = this.lightsHtml() + this.coversHtml();
+    const right = this.lightsHtml() + this.planHtml() + this.valveHtml() + this.coversHtml();
     this.host.el.innerHTML =
       '<div class="backdrop"></div>' +
       '<div class="sheet" role="dialog" aria-label="' + esc(room.name) + '">' +
@@ -229,7 +237,8 @@ export class RoomView {
   lightsHtml() {
     const room = this.room;
     const states = this.hass.states;
-    if (!room.lights.length) return "";
+    const devs = this.devicesHtml();
+    if (!room.lights.length && !devs) return "";
     return (
       '<div class="lights">' +
       room.lights
@@ -246,6 +255,7 @@ export class RoomView {
           );
         })
         .join("") +
+      devs +
       "</div>"
     );
   }
@@ -286,6 +296,385 @@ export class RoomView {
     return id === "all" ? this.room.covers.slice() : [id];
   }
 
+  // ---------- Geräte (Schaltsteckdosen, Ventile) ----------
+
+  devList() {
+    const model = this.host.model ? this.host.model() : null;
+    const all = (model && model.devices) || {};
+    return (this.room.devices || []).map((id) => all[id]).filter(Boolean);
+  }
+
+  devCfg(dev) {
+    return (this.host.devCfg && this.host.devCfg(dev.key)) || {};
+  }
+
+  devState(dev) {
+    const timers = (this.host.timers && this.host.timers()) || {};
+    return deviceState(dev, this.hass.states, this.devCfg(dev), timers[dev.id], Date.now());
+  }
+
+  devicesHtml() {
+    const list = this.devList();
+    if (!list.length) return "";
+    return (
+      list
+        .map((d) => {
+          const ds = this.devState(d);
+          const name = shortName(d.name, this.room.name);
+          const badge =
+            ds.left != null
+              ? '<span class="dbadge">' + icon("timer") + fmtMin(ds.left) + "</span>"
+              : d.behavior === "protected"
+              ? '<span class="dbadge plain" aria-label="geschützt">' + icon("lock") + "</span>"
+              : "";
+          return (
+            '<button class="lt dev' + (ds.on ? " on" : "") + (ds.state === "standby" ? " sb" : "") + (ds.state === "unavailable" ? " na" : "") + (d.icon === "heater" ? " warm" : "") +
+            '" data-dev="' + esc(d.id) + '" aria-label="' + esc(name) + '">' +
+            '<span class="bulb">' + icon(d.icon) + "</span>" + badge +
+            '<span class="ltx"><span class="nm">' + esc(name) + '</span><span class="st">' + esc(ds.base) + "</span></span></button>"
+          );
+        })
+        .join("")
+    );
+  }
+
+  /** Zeitplan-Karte für Geräte mit Verhalten „Mit Zeitplan“ (z. B. Pflanzenlicht). */
+  planHtml() {
+    return this.devList()
+      .filter((d) => d.behavior === "schedule")
+      .map((d) => {
+        const cfg = this.devCfg(d);
+        const plan = cfg.plan || null;
+        const w = planWindow(plan);
+        const ds = this.devState(d);
+        const active = !!(plan && plan.active !== false && w);
+        const now = new Date();
+        const nowPct = ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
+        let bars = "";
+        if (w) {
+          const seg = (a, b) => '<i style="left:' + ((a / 1440) * 100).toFixed(2) + "%;width:" + (((b - a) / 1440) * 100).toFixed(2) + '%"></i>';
+          bars = w.off > w.on ? seg(w.on, w.off) : seg(w.on, 1440) + seg(0, w.off);
+        }
+        const name = shortName(d.name, this.room.name);
+        return (
+          '<section class="pcard' + (active ? "" : " paused") + '" aria-label="Zeitplan ' + esc(name) + '">' +
+          '<div class="pchead"><span class="pcic">' + icon(d.icon) + '</span><div><div class="lbl">Zeitplan · ' + esc(name) + '</div><div class="pcst">' +
+          esc(ds.text) + (w && active ? " · " + w.onText + " – " + w.offText : "") + "</div></div>" +
+          '<button class="sw' + (active ? " on" : "") + '" role="switch" aria-checked="' + active + '" aria-label="Zeitplan aktiv" data-plan-active="' + esc(d.key) + '"' + (w ? "" : " disabled") + "></button></div>" +
+          '<div class="pday"><div class="pdbar">' + bars + '<b style="left:' + nowPct.toFixed(2) + '%"></b></div>' +
+          '<div class="pdax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>' +
+          '<div class="prow">' +
+          PLAN_HOURS.map((h) => '<button class="mode' + (w && w.hours === h ? " act" : "") + '" data-plan-hours="' + esc(d.key) + "|" + h + '">' + h + " / " + (24 - h) + "</button>").join("") +
+          '<span class="pstart"><button class="round sm" data-plan-shift="' + esc(d.key) + '|-30" aria-label="Früher einschalten">' + icon("chevl") + "</button>" +
+          "<b>" + (w ? w.onText : "08:00") + "</b>" +
+          '<button class="round sm" data-plan-shift="' + esc(d.key) + '|30" aria-label="Später einschalten">' + icon("chev") + "</button></span></div>" +
+          (w ? "" : '<div class="cap">Noch kein Zeitplan. Wähle eine Lichtdauer; eingeschaltet wird ab der Uhrzeit rechts.</div>') +
+          "</section>"
+        );
+      })
+      .join("");
+  }
+
+  /** Bewässerungs-Karte für Ventile (Gerät mit Durchflusssensor oder valve-Entität). */
+  valveHtml() {
+    const states = this.hass.states;
+    return this.devList()
+      .filter((d) => d.valve)
+      .map((d) => {
+        const ds = this.devState(d);
+        const val = (id, fmt) => {
+          const so = id && states[id];
+          if (!so || so.state === "unknown" || so.state === "unavailable" || so.state === "") return null;
+          return fmt ? fmt(so) : so.state;
+        };
+        const rows = [];
+        const status = val(d.status, (so) => VALVE_STATUS[so.state] || so.state);
+        if (status) rows.push(["Status", status, d.status && states[d.status].state !== "normal"]);
+        const daily = val(d.daily, (so) => fmtNum(parseFloat(so.state), 1) + " " + (so.attributes.unit_of_measurement || ""));
+        if (daily) rows.push(["Heute", daily]);
+        const flow = val(d.flow, (so) => fmtNum(parseFloat(so.state), 2) + " " + (so.attributes.unit_of_measurement || ""));
+        if (flow) rows.push(["Durchfluss", flow]);
+        const bat = val(d.battery, (so) => Math.round(parseFloat(so.state)) + " %");
+        if (bat) rows.push(["Batterie", bat]);
+        const name = shortName(d.name, this.room.name);
+        return (
+          '<section class="pcard valve' + (ds.on ? " on" : "") + '" aria-label="Bewässerung ' + esc(name) + '">' +
+          '<div class="pchead"><span class="pcic">' + icon("drop") + '</span><div><div class="lbl">Bewässerung · ' + esc(name) + '</div><div class="pcst">' + esc(ds.text) + "</div></div>" +
+          (ds.on ? '<button class="scene" style="margin-left:auto" data-valve-stop="' + esc(d.id) + '">Stopp</button>' : "") + "</div>" +
+          '<div class="lbl">Jetzt gießen</div><div class="prow">' +
+          VALVE_MIN.map((m) => '<button class="mode" data-valve-min="' + esc(d.id) + "|" + m + '">' + m + " min</button>").join("") +
+          "</div>" +
+          (rows.length ? '<div class="pstats">' + rows.map((r) => '<div><span>' + r[0] + '</span><span class="' + (r[2] ? "isopen" : "") + '">' + esc(r[1]) + "</span></div>").join("") + "</div>" : "") +
+          "</section>"
+        );
+      })
+      .join("");
+  }
+
+  devById(id) {
+    const model = this.host.model ? this.host.model() : null;
+    return model && model.devices ? model.devices[id] : null;
+  }
+
+  /** Tipp auf eine Gerätekachel, je nach Verhalten. */
+  devTap(id) {
+    const d = this.devById(id);
+    if (!d) return;
+    const ds = this.devState(d);
+    if (ds.state === "unavailable") return this.host.toast(shortName(d.name, this.room.name) + " ist nicht erreichbar");
+    if (d.behavior === "display" || d.behavior === "protected") return this.openDetail({ kind: "device", id: id });
+    if (d.behavior === "timer" || d.valve) return this.openDetail({ kind: "timer", id: id });
+    this.devSwitch(d, !ds.on);
+  }
+
+  devSwitch(d, on) {
+    const domain = d.id.split(".")[0];
+    const svc = domain === "valve" ? (on ? "open_valve" : "close_valve") : on ? "turn_on" : "turn_off";
+    const timers = (this.host.timers && this.host.timers()) || {};
+    if (!on && timers[d.id]) this.host.cancelTimer(d.id, true);
+    else this.call(domain, svc, { entity_id: d.id });
+    this.host.toast(shortName(d.name, this.room.name) + (on ? " an" : " aus"));
+  }
+
+  async savePlan(key, patch) {
+    const d = this.devList().filter((x) => x.key === key)[0];
+    if (!d) return;
+    const cfg = this.devCfg(d);
+    const plan = Object.assign({ on: "08:00", hours: 16, active: true }, cfg.plan || {}, patch, { entity_id: d.id });
+    await this.host.saveDevCfg(key, Object.assign({}, cfg, { plan: plan }));
+    this.render();
+  }
+
+  /** Verlauf der Leistung (24 h) und kWh heute/gestern/Monat für die Detailansicht. */
+  async loadDevice(d) {
+    const end = new Date();
+    const start = new Date(end.getTime() - HISTORY_HOURS * 3600000);
+    const out = {};
+    const jobs = [];
+    if (d.power)
+      jobs.push(
+        this.hass
+          .callWS({ type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: [d.power], minimal_response: true, no_attributes: true, significant_changes_only: false })
+          .then((r) => (out.points = historyPoints(r[d.power])))
+          .catch(() => null)
+      );
+    if (d.energy) {
+      const m0 = new Date(end.getFullYear(), end.getMonth(), 1);
+      const y0 = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+      const from = y0 < m0 ? y0 : m0;
+      jobs.push(
+        this.hass
+          .callWS({ type: "recorder/statistics_during_period", start_time: from.toISOString(), end_time: end.toISOString(), statistic_ids: [d.energy], period: "day", types: ["change"], units: { energy: "kWh" } })
+          .then((r) => {
+            const rows = r[d.energy] || [];
+            const t0 = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
+            const st = (x) => (typeof x.start === "number" ? x.start : Date.parse(x.start));
+            const sum = (f) => rows.filter(f).reduce((a, x) => a + (x.change || 0), 0);
+            out.today = sum((x) => st(x) >= t0);
+            out.yesterday = sum((x) => st(x) >= y0.getTime() && st(x) < t0);
+            out.month = sum((x) => st(x) >= m0.getTime());
+          })
+          .catch(() => null)
+      );
+    }
+    await Promise.all(jobs);
+    out.id = d.id;
+    out.start = start.getTime();
+    out.end = end.getTime();
+    if (this.detail && this.detail.id === d.id) {
+      this.devData = out;
+      this.refresh();
+    }
+  }
+
+  deviceDetailHtml(head) {
+    const d = this.devById(this.detail.id);
+    if (!d) return head("Gerät", "Nicht gefunden");
+    const ds = this.devState(d);
+    const states = this.hass.states;
+    const data = this.devData && this.devData.id === d.id ? this.devData : null;
+    const timers = (this.host.timers && this.host.timers()) || {};
+    let html = head(shortName(d.name, this.room.name), esc(ds.text));
+    if (d.behavior !== "display") {
+      if (d.behavior === "protected")
+        html += '<button class="dbig' + (ds.on ? "" : " go") + '" data-dconfirm="' + esc(d.id) + '">' + icon("power") + (ds.on ? "Ausschalten …" : "Einschalten …") + "</button>";
+      else
+        html += '<div class="drow"><span>' + (d.valve ? "Offen" : "Ein / Aus") + '</span><button class="sw' + (ds.on ? " on" : "") + '" role="switch" aria-checked="' + ds.on + '" data-dswitch="' + esc(d.id) + '" aria-label="Ein oder aus"></button></div>';
+    }
+    if (timers[d.id] && ds.on)
+      html += '<div class="drow"><span>Timer</span><span class="cap">noch ' + fmtMin(ds.left || 0) + '</span><button class="scene" data-dtimercancel="' + esc(d.id) + '">Abbrechen</button></div>';
+    if (d.power) {
+      let graph = "";
+      if (data && data.points && data.points.length > 1) {
+        const pts = data.points;
+        const max = Math.max.apply(null, pts.map((p) => p[1]).concat([1]));
+        const W = 400;
+        const H = 70;
+        const x = (t) => (((Math.max(data.start, t) - data.start) / (data.end - data.start)) * W).toFixed(1);
+        const y = (v) => (H - 2 - (v / max) * (H - 6)).toFixed(1);
+        let dpath = "M0 " + y(pts[0][1]);
+        pts.forEach((p, i) => {
+          dpath += " L" + x(p[0]) + " " + (i ? y(pts[i - 1][1]) : y(p[1])) + " L" + x(p[0]) + " " + y(p[1]);
+        });
+        dpath += " L" + W + " " + y(pts[pts.length - 1][1]);
+        graph =
+          '<div class="dgraph"><svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Leistung 24 Stunden">' +
+          '<path d="' + dpath + " L" + W + " " + H + " L0 " + H + ' Z" fill="rgba(242,166,90,.16)"/>' +
+          '<path d="' + dpath + '" fill="none" stroke="#f2a65a" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>' +
+          '<div class="pdax"><span>−24 h</span><span>max. ' + fmtNum(max, max < 10 ? 1 : 0) + " W</span><span>jetzt</span></div></div>";
+      }
+      const w = watts(states[d.power]);
+      html += '<div class="dlabel">Leistung</div><div class="drow"><span>Jetzt</span><span class="dval">' + (w != null ? fmtNum(w, w < 10 ? 1 : 0) + " W" : "–") + "</span></div>" + graph;
+    }
+    if (d.energy && data && data.today != null) {
+      const k = (v) => fmtNum(v, v < 10 ? 2 : 1) + " kWh";
+      html +=
+        '<div class="dstats"><div><span class="cap">Heute</span><b>' + k(data.today) + '</b></div><div><span class="cap">Gestern</span><b>' + k(data.yesterday) +
+        '</b></div><div><span class="cap">Monat</span><b>' + k(data.month) + "</b></div></div>";
+    }
+    if (d.problems.length) {
+      const bad = d.problems.filter((id) => states[id] && states[id].state === "on");
+      html +=
+        '<div class="drow"><span>Schutz</span><span class="cap ' + (bad.length ? "isopen" : "") + '">' +
+        (bad.length ? bad.map((id) => esc(shortName(states[id].attributes.friendly_name || id, d.name))).join(", ") : "Alles in Ordnung") + "</span></div>";
+    }
+    return html;
+  }
+
+  timerDetailHtml(head) {
+    const d = this.devById(this.detail.id);
+    if (!d) return head("Gerät", "Nicht gefunden");
+    const ds = this.devState(d);
+    const mins = d.valve ? VALVE_MIN : TIMER_MIN;
+    const name = shortName(d.name, this.room.name);
+    return (
+      head(name, esc(ds.text)) +
+      '<div class="dlabel">' + (ds.on ? "Neu stellen auf" : d.valve ? "Gießen für" : "Einschalten für") + "</div>" +
+      '<div class="tgrid">' + mins.map((m) => '<button class="mode" data-dtimer="' + esc(d.id) + "|" + m + '">' + fmtMin(m) + "</button>").join("") +
+      (d.valve ? "" : '<button class="mode" data-dtimer="' + esc(d.id) + '|0">Dauerhaft</button>') + "</div>" +
+      (ds.on ? '<button class="dbig" data-dswitchoff="' + esc(d.id) + '">' + icon("power") + (d.valve ? "Schließen" : "Ausschalten") + "</button>" : "") +
+      '<button class="dlink" data-ddevice="' + esc(d.id) + '">Leistung und Verbrauch' + icon("chev") + "</button>"
+    );
+  }
+
+  confirmHtml(head) {
+    const d = this.devById(this.detail.id);
+    if (!d) return head("Gerät", "Nicht gefunden");
+    const on = this.devState(d).on;
+    const name = shortName(d.name, this.room.name);
+    return (
+      '<div class="cicon">' + icon("power") + "</div>" +
+      '<div class="dtitle">' + esc(name) + (on ? " ausschalten?" : " einschalten?") + "</div>" +
+      '<div class="ctext">' + (on ? "Das Gerät verliert sofort den Strom. Alles, was daran hängt, geht aus." : "Das Gerät bekommt wieder Strom.") + "</div>" +
+      '<div class="cbtns"><button class="scene" data-ddevice="' + esc(d.id) + '">Abbrechen</button><button class="scene go" data-dconfirmed="' + esc(d.id) + '">' + (on ? "Ausschalten" : "Einschalten") + "</button></div>"
+    );
+  }
+
+  bindDevices(q) {
+    q("[data-dev]").forEach((b) => this.bindPress(b, () => this.devTap(b.getAttribute("data-dev")), () => this.openDetail({ kind: "device", id: b.getAttribute("data-dev") })));
+    q("[data-plan-hours]").forEach((b) => (b.onclick = () => {
+      const v = b.getAttribute("data-plan-hours").split("|");
+      this.savePlan(v[0], { hours: parseInt(v[1], 10), active: true });
+      this.host.toast("Zeitplan " + v[1] + " h Licht");
+    }));
+    q("[data-plan-shift]").forEach((b) => (b.onclick = () => {
+      const v = b.getAttribute("data-plan-shift").split("|");
+      const d = this.devList().filter((x) => x.key === v[0])[0];
+      const w = planWindow((d && this.devCfg(d).plan) || { on: "08:00", hours: 16 });
+      const on = ((w ? w.on : 480) + parseInt(v[1], 10) + 1440) % 1440;
+      const hm = ("0" + Math.floor(on / 60)).slice(-2) + ":" + ("0" + (on % 60)).slice(-2);
+      this.savePlan(v[0], { on: hm });
+    }));
+    q("[data-plan-active]").forEach((b) => (b.onclick = () => {
+      const on = b.getAttribute("aria-checked") !== "true";
+      this.savePlan(b.getAttribute("data-plan-active"), { active: on });
+      this.host.toast(on ? "Zeitplan aktiv" : "Zeitplan pausiert");
+    }));
+    q("[data-valve-min]").forEach((b) => (b.onclick = () => {
+      const v = b.getAttribute("data-valve-min").split("|");
+      this.host.setTimer(v[0], parseInt(v[1], 10));
+      this.host.toast("Gießen " + v[1] + " min");
+    }));
+    q("[data-valve-stop]").forEach((b) => (b.onclick = () => {
+      const d = this.devById(b.getAttribute("data-valve-stop"));
+      if (d) this.devSwitch(d, false);
+    }));
+  }
+
+  bindDeviceDetail(q) {
+    q("[data-dswitch]").forEach((b) => (b.onclick = () => {
+      const d = this.devById(b.getAttribute("data-dswitch"));
+      if (d) this.devSwitch(d, !this.devState(d).on);
+    }));
+    q("[data-dswitchoff]").forEach((b) => (b.onclick = () => {
+      const d = this.devById(b.getAttribute("data-dswitchoff"));
+      if (d) this.devSwitch(d, false);
+      this.detail = null;
+      this.render();
+    }));
+    q("[data-dtimercancel]").forEach((b) => (b.onclick = () => this.host.cancelTimer(b.getAttribute("data-dtimercancel"), false)));
+    q("[data-dtimer]").forEach((b) => (b.onclick = () => {
+      const v = b.getAttribute("data-dtimer").split("|");
+      const m = parseInt(v[1], 10);
+      const d = this.devById(v[0]);
+      if (m > 0) {
+        this.host.setTimer(v[0], m);
+        this.host.toast((d ? shortName(d.name, this.room.name) : "") + " für " + fmtMin(m));
+      } else if (d) {
+        const timers = (this.host.timers && this.host.timers()) || {};
+        if (timers[d.id]) this.host.cancelTimer(d.id, false);
+        if (!this.devState(d).on) this.devSwitch(d, true);
+        else this.host.toast(shortName(d.name, this.room.name) + " bleibt an");
+      }
+      this.detail = null;
+      this.render();
+    }));
+    q("[data-ddevice]").forEach((b) => (b.onclick = () => this.openDetail({ kind: "device", id: b.getAttribute("data-ddevice") })));
+    q("[data-dconfirm]").forEach((b) => (b.onclick = () => this.openDetail({ kind: "confirm", id: b.getAttribute("data-dconfirm") })));
+    q("[data-dconfirmed]").forEach((b) => (b.onclick = () => {
+      const d = this.devById(b.getAttribute("data-dconfirmed"));
+      if (d) this.devSwitch(d, !this.devState(d).on);
+      this.detail = null;
+      this.render();
+    }));
+  }
+
+  /** Tippen und langes Drücken auf einer Kachel (ohne Ziehen). */
+  bindPress(btn, tap, long) {
+    let timer = null;
+    let fired = false;
+    let x0 = 0;
+    let y0 = 0;
+    btn.addEventListener("pointerdown", (e) => {
+      fired = false;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      timer = setTimeout(() => {
+        fired = true;
+        timer = null;
+        long();
+      }, LONG_PRESS_MS);
+    });
+    btn.addEventListener("pointermove", (e) => {
+      if (timer && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > DRAG_START_PX) {
+        clearTimeout(timer);
+        timer = null;
+        fired = true;
+      }
+    });
+    btn.addEventListener("pointerup", () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (!fired) tap();
+    });
+    btn.addEventListener("pointercancel", () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      fired = true;
+    });
+    btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
   // ---------- Bedienung ----------
 
   bind() {
@@ -302,7 +691,11 @@ export class RoomView {
       this.host.toast("Alles aus");
     }));
     q("[data-more]").forEach((b) => (b.onclick = () => this.openDetail({ kind: "heat" })));
-    if (this.detail) this.bindDetail(q);
+    this.bindDevices(q);
+    if (this.detail) {
+      this.bindDetail(q);
+      this.bindDeviceDetail(q);
+    }
     q("[data-mode]").forEach((b) => (b.onclick = () => {
       const v = b.getAttribute("data-mode").split(":");
       if (v[0] === "preset") this.call("climate", "set_preset_mode", { entity_id: this.room.climates, preset_mode: v[1] });
@@ -456,6 +849,11 @@ export class RoomView {
 
   openDetail(d) {
     this.detail = d;
+    if (d.kind === "device") {
+      const dev = this.devById(d.id);
+      if (!this.devData || this.devData.id !== d.id) this.devData = { id: d.id };
+      if (dev) this.loadDevice(dev).then(() => null);
+    }
     this.render();
   }
 
@@ -479,6 +877,9 @@ export class RoomView {
     const states = this.hass.states;
     const head = (title, sub) =>
       '<div class="dhead"><div><div class="dtitle">' + esc(title) + '</div><div class="cap">' + sub + '</div></div><button class="round" data-dclose="1" aria-label="Zurück">' + icon("close") + "</button></div>";
+    if (d.kind === "device") return this.deviceDetailHtml(head);
+    if (d.kind === "timer") return this.timerDetailHtml(head);
+    if (d.kind === "confirm") return this.confirmHtml(head);
     if (d.kind === "light") {
       const st = states[d.id];
       if (!st) return head("Licht", "Nicht gefunden");

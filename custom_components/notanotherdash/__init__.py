@@ -26,10 +26,12 @@ from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import OPT_ADMIN_ONLY
 from .schedule import VacuumScheduler
+from .devices import DeviceTimers
 from .const import (
     DOMAIN,
     PANEL_URL,
     SIGNAL_SETTINGS_UPDATED,
+    SIGNAL_TIMERS_UPDATED,
     STATIC_URL,
     STORAGE_KEY,
     STORAGE_VERSION,
@@ -58,6 +60,7 @@ class SettingsStore:
         self.data: dict[str, Any] = {}
         self.revision = 0
         self.scheduler: VacuumScheduler | None = None
+        self.timers: DeviceTimers | None = None
 
     async def async_load(self) -> None:
         self.data = await self._store.async_load() or {}
@@ -77,6 +80,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_settings_save)
     websocket_api.async_register_command(hass, ws_settings_subscribe)
     websocket_api.async_register_command(hass, ws_schedule_state)
+    websocket_api.async_register_command(hass, ws_timers_subscribe)
+    websocket_api.async_register_command(hass, ws_timer_set)
+    websocket_api.async_register_command(hass, ws_timer_cancel)
     return True
 
 
@@ -88,6 +94,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store.scheduler = VacuumScheduler(hass, store)
     await store.scheduler.async_start()
     entry.async_on_unload(store.scheduler.async_stop)
+    store.timers = DeviceTimers(hass, store)
+    await store.timers.async_start()
+    entry.async_on_unload(store.timers.async_stop)
 
     if not hass.data.get(f"{DOMAIN}_static"):
         hass.http.register_view(FrontendView())
@@ -202,3 +211,60 @@ def ws_schedule_state(hass: HomeAssistant, connection: websocket_api.ActiveConne
         connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
         return
     connection.send_result(msg["id"], store.scheduler.state())
+
+
+@websocket_api.websocket_command({vol.Required("type"): "notanotherdash/timers/subscribe"})
+@callback
+def ws_timers_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Laufende Timer der Geräte: sofort und bei jeder Änderung."""
+    store = _store(hass)
+    if store is None or store.timers is None:
+        connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
+        return
+
+    @callback
+    def forward() -> None:
+        st = _store(hass)
+        if st is None or st.timers is None:
+            return
+        connection.send_message(websocket_api.event_message(msg["id"], st.timers.state()))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_TIMERS_UPDATED, forward)
+    connection.send_result(msg["id"])
+    forward()
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "notanotherdash/timer/set",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
+    }
+)
+@websocket_api.async_response
+async def ws_timer_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Gerät einschalten und nach ``minutes`` wieder ausschalten."""
+    store = _store(hass)
+    if store is None or store.timers is None:
+        connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
+        return
+    await store.timers.async_set(msg["entity_id"], msg["minutes"])
+    connection.send_result(msg["id"], store.timers.state())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "notanotherdash/timer/cancel",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("turn_off", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_timer_cancel(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Timer abbrechen, auf Wunsch das Gerät gleich ausschalten."""
+    store = _store(hass)
+    if store is None or store.timers is None:
+        connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
+        return
+    await store.timers.async_cancel(msg["entity_id"], msg["turn_off"])
+    connection.send_result(msg["id"], store.timers.state())
