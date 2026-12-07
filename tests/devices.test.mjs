@@ -164,3 +164,16 @@ test("Hängt an: gültige Zuordnungen, Kreise und Selbstbezug verworfen", () => 
   assert.deepEqual(meterParents(keys, { devices: { pve: { parent: "nas" }, nas: { parent: "pve" } } }), {});
   assert.deepEqual(meterParents(keys, { devices: { pve: { parent: "unbekannt" } } }), {});
 });
+
+import { electricityPrice } from "../custom_components/notanotherdash/frontend/lib/model.js";
+
+test("Strompreis: eigener Wert vor HA, sonst Energie-Dashboard", () => {
+  const prefs = { energy_sources: [{ type: "gas", number_energy_price: 1.37 }, { type: "grid", stat_energy_from: "sensor.zaehler", number_energy_price: 0.3695 }] };
+  assert.deepEqual(electricityPrice({}, prefs, {}), { price: 0.3695, source: "ha" });
+  assert.deepEqual(electricityPrice({ electricity_price: 0.3 }, prefs, {}), { price: 0.3, source: "own" });
+  assert.deepEqual(electricityPrice({}, null, {}), { price: null, source: null });
+  const dyn = { energy_sources: [{ type: "grid", stat_energy_from: "sensor.zaehler", number_energy_price: null, entity_energy_price: "sensor.tarif" }] };
+  const st = { "sensor.tarif": { state: "312.5", attributes: { unit_of_measurement: "EUR/MWh" } } };
+  assert.equal(electricityPrice({}, dyn, st).price, 0.3125);
+  assert.equal(electricityPrice({}, dyn, { "sensor.tarif": { state: "28", attributes: { unit_of_measurement: "ct/kWh" } } }).price, 0.28);
+});

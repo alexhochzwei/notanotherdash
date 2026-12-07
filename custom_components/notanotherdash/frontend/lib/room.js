@@ -558,7 +558,7 @@ export class RoomView {
       html += '<div class="dlabel">Leistung</div><div class="drow"><span>Jetzt</span><span class="dval">' + (w != null ? fmtNum(w, w < 10 ? 1 : 0) + " W" : "–") + "</span></div>" + graph;
     }
     if (d.energy && data && data.today != null) {
-      const price = parseFloat(this.host.settings().electricity_price);
+      const price = this.host.price ? this.host.price() : null;
       const k = (v) => fmtNum(v, v < 10 ? 2 : 1) + " kWh" + (price > 0 ? "<small class=\"cap\">" + fmtEuro(v * price) + "</small>" : "");
       html +=
         '<div class="dstats"><div><span class="cap">Heute</span><b>' + k(data.today) + '</b></div><div><span class="cap">Gestern</span><b>' + k(data.yesterday) +

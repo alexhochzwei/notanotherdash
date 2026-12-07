@@ -27,6 +27,7 @@ import {
   shortName,
   tileMode,
   meterParents,
+  electricityPrice,
   openWindows,
   healthIssues,
   ago,
@@ -212,11 +213,26 @@ class NotAnotherDashPanel extends HTMLElement {
       this._settings = {};
     }
     await this._loadRegistries();
+    await this._loadEnergyPrefs();
     this._applyLook();
     this._rebuild();
     this._subscribe();
     this._subscribeForecast();
     this._loadWaste();
+  }
+
+  /** Einstellungen des Energie-Dashboards von HA (Strompreis). Fehlt das Recht oder die Funktion: ohne. */
+  async _loadEnergyPrefs() {
+    try {
+      this._energyPrefs = await this._hass.callWS({ type: "energy/get_prefs" });
+    } catch (e) {
+      this._energyPrefs = null;
+    }
+  }
+
+  /** Strompreis in €/kWh: eigener Wert, sonst aus dem Energie-Dashboard von HA. */
+  _price() {
+    return electricityPrice(this._settings, this._energyPrefs, this._hass.states);
   }
 
   async _loadRegistries() {
@@ -635,6 +651,7 @@ class NotAnotherDashPanel extends HTMLElement {
       toast: (text) => this._toast(text),
       showGraph: () => this._settings.show_graph !== false,
       settings: () => this._settings,
+      price: () => this._price().price,
       reg: () => this._reg || {},
       model: () => this._model,
       timers: () => this._timers,
@@ -671,7 +688,8 @@ class NotAnotherDashPanel extends HTMLElement {
         model: () => this._model,
         areaName: (id) => this._areaName(id),
         devCfg: (key) => this._devCfg(key),
-        timers: () => this._timers
+        timers: () => this._timers,
+        price: () => this._price().price
       }),
       climate: new ClimateView(panelHost),
       light: new LightView(panelHost),

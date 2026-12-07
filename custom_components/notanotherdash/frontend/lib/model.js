@@ -963,3 +963,24 @@ export function meterDescendants(key, parents) {
   walk(key);
   return out;
 }
+
+/**
+ * Strompreis in €/kWh: eigener Wert aus den Einstellungen, sonst aus dem Energie-Dashboard von HA
+ * (Netzbezug passend zum Stromzähler, sonst der erste): fester Preis oder aktueller Wert der Preis-Entität.
+ * Ergebnis: { price, source: "own" | "ha" | null, entity }.
+ */
+export function electricityPrice(settings, prefs, states) {
+  const own = num(settings && settings.electricity_price);
+  if (own != null && own > 0) return { price: own, source: "own" };
+  const grids = ((prefs && prefs.energy_sources) || []).filter((s) => s.type === "grid");
+  const meter = settings && settings.electricity_entity;
+  const g = grids.filter((s) => meter && s.stat_energy_from === meter)[0] || grids[0];
+  if (!g) return { price: null, source: null };
+  if (g.number_energy_price != null && num(g.number_energy_price) > 0) return { price: num(g.number_energy_price), source: "ha" };
+  const so = g.entity_energy_price && states && states[g.entity_energy_price];
+  const v = so ? num(so.state) : null;
+  if (v == null || v <= 0) return { price: null, source: null };
+  const unit = String((so.attributes && so.attributes.unit_of_measurement) || "").toLowerCase();
+  const perKwh = /\/mwh/.test(unit) ? v / 1000 : /\/wh/.test(unit) ? v * 1000 : /ct|cent/.test(unit) ? v / 100 : v;
+  return { price: perKwh, source: "ha", entity: g.entity_energy_price };
+}

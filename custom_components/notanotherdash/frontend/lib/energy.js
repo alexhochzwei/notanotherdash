@@ -442,7 +442,7 @@ export class EnergyView {
     const top = Math.max.apply(null, roots.map((r) => r[key] || 0).concat([0.0001]));
     const measured = roots.reduce((a, r) => a + (r.now || 0), 0);
     const hw = housePower != null && isFinite(housePower) ? (powerUnit === "kW" ? housePower * 1000 : housePower) : null;
-    const price = parseFloat(this.host.settings().electricity_price);
+    const price = this.host.price ? this.host.price() : null;
     const k = (v) => (v == null ? "–" : fmtNum(v, v < 10 ? 2 : 1) + " kWh" + (price > 0 ? "<small>" + fmtEuro(v * price) + "</small>" : ""));
     const wTxt = (v) => (v == null ? "–" : v >= 1000 ? fmtNum(v / 1000, 2) + " kW" : fmtNum(v, v < 10 ? 1 : 0) + " W");
     const areaName = (id) => (this.host.areaName ? this.host.areaName(id) : "");

@@ -81,7 +81,6 @@ let settings = {
   power_entity: "sensor.strom_leistung",
   electricity_entity: "sensor.stromzahler",
   outdoor_temp_entity: "sensor.aussen_temperatur",
-  electricity_price: 0.32,
   devices: {
     d_fernseher: { standby: { enabled: true, off: 2, standby: 15 } },
     d_pflanzenlampe: { plan: { entity_id: "switch.pflanzenlampe", on: "06:00", hours: 16, active: true } },
@@ -119,6 +118,7 @@ window.__hass = {
       case "notanotherdash/settings/get": return ok({ settings: settings, revision: 1 });
       case "notanotherdash/settings/save": settings = msg.settings; return ok({ revision: 2 });
       case "notanotherdash/settings/patch": settings = merge(settings, msg.patch); return ok({ revision: 2 });
+      case "energy/get_prefs": return ok({ energy_sources: [{ type: "grid", stat_energy_from: "sensor.stromzahler", number_energy_price: 0.32, entity_energy_price: null }], device_consumption: [] });
       case "config/area_registry/list": return ok(areas);
       case "config/floor_registry/list": return ok([]);
       case "config/device_registry/list": return ok(devices);

@@ -5,7 +5,7 @@
 import { TINTS, TINT_NAMES } from "./styles.js";
 import { esc, local } from "./util.js";
 import { icon } from "./icons.js";
-import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, warnHours, restartOffered, tileMode, meterParents, meterDescendants, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
+import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, electricityPrice, fmtNum, warnHours, restartOffered, tileMode, meterParents, meterDescendants, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
 
 const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 
@@ -13,6 +13,7 @@ class Settings {
   // ---------- Einstellungen ----------
 
   _openSettings() {
+    this._loadEnergyPrefs().then(() => this._renderSettings());
     this._devDetail = null;
     this._pick = null;
     this._sQuery = "";
@@ -179,7 +180,17 @@ class Settings {
           this._entRow("gas_entity", "Gaszähler", "Zählerstand (kWh oder m³) mit Langzeitstatistik", (id, s) => domainOf(id) === "sensor" && isTotal(s) && (s.attributes.device_class === "gas" || s.attributes.device_class === "energy")) +
             this._entRow("electricity_entity", "Stromzähler", "Zählerstand in kWh", (id, s) => domainOf(id) === "sensor" && isTotal(s) && s.attributes.device_class === "energy") +
             this._entRow("power_entity", "Aktuelle Leistung", "Strom jetzt in W", (id, s) => domainOf(id) === "sensor" && s.attributes.device_class === "power") +
-            this._numRow("electricity_price", "Strompreis", "Euro je kWh; zeigt Kosten in der Verbraucherliste", "€/kWh", 0.01)
+            (() => {
+              const p = electricityPrice({ electricity_entity: this._settings.electricity_entity }, this._energyPrefs, this._hass.states);
+              const ha = p.price ? fmtNum(p.price, 4).replace(/0+$/, "").replace(/,$/, "") + " €/kWh" : null;
+              return this._numRow(
+                "electricity_price",
+                "Eigener Strompreis",
+                ha ? "Leer = aus dem Energie-Dashboard von HA: " + ha : "Im Energie-Dashboard von HA ist kein Strompreis hinterlegt",
+                ha || "€/kWh",
+                0.0001
+              );
+            })()
         ) +
         this._sec(
           "Gasmodell",
