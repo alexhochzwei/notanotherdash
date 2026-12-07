@@ -5,7 +5,7 @@
 import { TINTS, TINT_NAMES } from "./styles.js";
 import { esc, local } from "./util.js";
 import { icon } from "./icons.js";
-import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, electricityPrice, fmtNum, warnHours, restartOffered, tileMode, meterParents, meterDescendants, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
+import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, electricityPrice, fmtNum, warnHours, restartOffered, tileMode, meterParents, meterDescendants, withParent, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
 
 const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 
@@ -392,12 +392,12 @@ class Settings {
           (dev.power || dev.energy ? this._swRow("In der Verbraucherliste", "", cfg.energy !== false, 'data-devflag="energy"') : "") +
           this._swRow("Im Dashboard ausblenden", "Label „Dashboard aus“ in Home Assistant", dev.hidden, 'data-devhide="1"')
       ) +
-      (dev.power || dev.energy
+      (dev.energy
         ? this._sec(
             "Messung",
             (() => {
-              const all = this._allDevices().filter((x) => x.power || x.energy);
-              const parents = meterParents(all.map((x) => x.key), this._settings);
+              const all = this._allDevices().filter((x) => x.energy);
+              const parents = meterParents(all, this._energyPrefs);
               const below = meterDescendants(dev.key, parents);
               const opts = all.filter((x) => x.key !== dev.key && below.indexOf(x.key) < 0);
               const cur = parents[dev.key] || "";
@@ -410,7 +410,7 @@ class Settings {
                 (names.length ? '<div class="row"><div class="t">Daran ' + (names.length === 1 ? "hängt" : "hängen") + '</div><span class="val">' + esc(names.join(", ")) + "</span></div>" : "")
               );
             })(),
-            "Hängt ein Gerät an einer anderen Messsteckdose (z. B. Server im Serverschrank), zählt seine Leistung nur einmal. Die Verbraucherliste zeigt es eingerückt unter der Steckdose, dazu den Rest."
+            "Hängt ein Gerät an einer anderen Messsteckdose (z. B. Server im Serverschrank), zählt seine Leistung nur einmal. Gespeichert im Energie-Dashboard von Home Assistant (Geräteverbrauch, „enthalten in“); dort geänderte Zuordnungen gelten hier genauso."
           )
         : "") +
       this._sec(
@@ -464,6 +464,22 @@ class Settings {
     } catch (e) {
       this._toast("Ändern fehlgeschlagen");
     }
+  }
+
+  /** „Hängt an“ im Energie-Dashboard von HA speichern (Geräteverbrauch, included_in_stat). */
+  async _setParent(dev, parentKey) {
+    try {
+      const prefs = await this._hass.callWS({ type: "energy/get_prefs" });
+      const parent = parentKey ? this._allDevices().filter((x) => x.key === parentKey)[0] : null;
+      const list = withParent(prefs.device_consumption, dev, parent);
+      await this._hass.callWS({ type: "energy/save_prefs", device_consumption: list });
+      this._energyPrefs = Object.assign({}, prefs, { device_consumption: list });
+      this._toast(parent ? dev.name + " hängt an " + parent.name : dev.name + " direkt am Netz");
+      this._devicesChanged();
+    } catch (e) {
+      this._toast("Speichern im Energie-Dashboard fehlgeschlagen (nur für Administratoren)");
+    }
+    this._renderSettings();
   }
 
   async _setProtected(dev, on) {
@@ -757,7 +773,7 @@ class Settings {
     }));
     all(".sw[data-devrestart]").forEach((b) => (b.onclick = () => setCfg({ restart: !restartOffered(detail, this._devCfg(detail.key)) })));
     all(".sw[data-devprotect]").forEach((b) => (b.onclick = () => this._setProtected(detail, !detail.protected)));
-    all("select[data-devparent]").forEach((s) => (s.onchange = () => setCfg({ parent: s.value || null })));
+    all("select[data-devparent]").forEach((s) => (s.onchange = () => this._setParent(detail, s.value || null)));
     all("[data-devtile] button").forEach((b) => (b.onclick = () => setCfg({ tile: b.getAttribute("data-val") })));
     all(".sw[data-devhide]").forEach((b) => (b.onclick = () => this._setHidden(detail, !detail.hidden)));
   }

@@ -154,15 +154,31 @@ test("Anzeige auf der Raumkachel: aus, wenn an, immer", () => {
   assert.equal(tileMode({ tile: true }), "on");
 });
 
-import { meterParents, meterDescendants } from "../custom_components/notanotherdash/frontend/lib/model.js";
+import { meterParents, meterDescendants, withParent } from "../custom_components/notanotherdash/frontend/lib/model.js";
 
-test("Hängt an: gültige Zuordnungen, Kreise und Selbstbezug verworfen", () => {
-  const keys = ["schrank", "pve", "nas", "tv"];
-  const s = { devices: { pve: { parent: "schrank" }, nas: { parent: "pve" }, tv: { parent: "tv" }, gone: { parent: "schrank" } } };
-  assert.deepEqual(meterParents(keys, s), { pve: "schrank", nas: "pve" });
-  assert.deepEqual(meterDescendants("schrank", meterParents(keys, s)).sort(), ["nas", "pve"]);
-  assert.deepEqual(meterParents(keys, { devices: { pve: { parent: "nas" }, nas: { parent: "pve" } } }), {});
-  assert.deepEqual(meterParents(keys, { devices: { pve: { parent: "unbekannt" } } }), {});
+test("Hängt an: aus dem Energie-Dashboard von HA, Kreise und Selbstbezug verworfen", () => {
+  const devs = ["schrank", "pve", "nas", "tv"].map((k) => ({ key: k, name: k.toUpperCase(), energy: "sensor." + k + "_energy" }));
+  const dc = (pairs) => ({ device_consumption: pairs.map((p) => ({ stat_consumption: "sensor." + p[0] + "_energy", included_in_stat: p[1] && "sensor." + p[1] + "_energy" })) });
+  const prefs = dc([["pve", "schrank"], ["nas", "pve"], ["tv", "tv"], ["pve2", "schrank"], ["schrank"]]);
+  assert.deepEqual(meterParents(devs, prefs), { pve: "schrank", nas: "pve" });
+  assert.deepEqual(meterDescendants("schrank", meterParents(devs, prefs)).sort(), ["nas", "pve"]);
+  assert.deepEqual(meterParents(devs, dc([["pve", "nas"], ["nas", "pve"]])), {});
+  assert.deepEqual(meterParents(devs, dc([["pve", "fremd"]])), {});
+  assert.deepEqual(meterParents(devs, null), {});
+});
+
+test("Hängt an speichern: Einträge ergänzen, Zuordnung setzen und lösen, Rest unverändert", () => {
+  const pve = { key: "pve", name: "PVE", energy: "sensor.pve_energy" };
+  const schrank = { key: "schrank", name: "Schrank", energy: "sensor.schrank_energy" };
+  const list = [{ stat_consumption: "sensor.tv_energy", name: "TV" }, { stat_consumption: "sensor.pve_energy", name: "PVE" }];
+  const out = withParent(list, pve, schrank);
+  assert.deepEqual(out, [
+    { stat_consumption: "sensor.tv_energy", name: "TV" },
+    { stat_consumption: "sensor.pve_energy", name: "PVE", included_in_stat: "sensor.schrank_energy" },
+    { stat_consumption: "sensor.schrank_energy", name: "Schrank" }
+  ]);
+  assert.deepEqual(withParent(out, pve, null)[1], { stat_consumption: "sensor.pve_energy", name: "PVE" });
+  assert.equal(list[1].included_in_stat, undefined);
 });
 
 import { electricityPrice } from "../custom_components/notanotherdash/frontend/lib/model.js";

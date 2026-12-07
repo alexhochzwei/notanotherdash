@@ -923,19 +923,23 @@ export function healthIssues(reg, states, settings, model, opts) {
 // ---------- Steckdosen hintereinander („Hängt an“) ----------
 // Hängt ein gemessenes Gerät an einer anderen Messsteckdose (PVE-Server im Serverschrank),
 // steckt seine Leistung schon in der übergeordneten. Summen zählen dann nur die oberste.
+// Die Zuordnung steht im Energie-Dashboard von HA: Geräteverbrauch mit „included_in_stat“.
 
 /**
- * Gültige Zuordnungen {key: parentKey} aus den Einstellungen (devices[key].parent).
- * Nur Geräte aus ``keys``; Verweise auf sich selbst oder im Kreis werden verworfen.
+ * Gültige Zuordnungen {key: parentKey} aus den Energie-Einstellungen von HA.
+ * ``devices``: Geräte mit ``key`` und ``energy`` (Energiesensor = Statistik im Energie-Dashboard).
+ * Nur Geräte aus der Liste; Verweise auf sich selbst oder im Kreis werden verworfen.
  */
-export function meterParents(keys, settings) {
-  const devices = (settings && settings.devices) || {};
-  const set = {};
-  keys.forEach((k) => (set[k] = true));
+export function meterParents(devices, prefs) {
+  const byStat = {};
+  (devices || []).forEach((d) => {
+    if (d.energy) byStat[d.energy] = d.key;
+  });
   const raw = {};
-  keys.forEach((k) => {
-    const p = devices[k] && devices[k].parent;
-    if (p && p !== k && set[p]) raw[k] = p;
+  ((prefs && prefs.device_consumption) || []).forEach((c) => {
+    const k = byStat[c.stat_consumption];
+    const p = byStat[c.included_in_stat];
+    if (k && p && k !== p) raw[k] = p;
   });
   const out = {};
   Object.keys(raw).forEach((k) => {
@@ -947,6 +951,28 @@ export function meterParents(keys, settings) {
     }
     if (!raw[cur]) out[k] = raw[k]; // Kette endet oben, kein Kreis
   });
+  return out;
+}
+
+/**
+ * Geräteverbrauch im Energie-Dashboard nach einer Änderung von „Hängt an“: Gerät (und bei Bedarf die
+ * übergeordnete Steckdose) eintragen, included_in_stat setzen oder entfernen. Übrige Einträge bleiben.
+ */
+export function withParent(list, dev, parent) {
+  const out = (list || []).map((c) => Object.assign({}, c));
+  const ensure = (d) => {
+    let e = out.filter((c) => c.stat_consumption === d.energy)[0];
+    if (!e) {
+      e = { stat_consumption: d.energy, name: d.name };
+      out.push(e);
+    }
+    return e;
+  };
+  const e = ensure(dev);
+  if (parent) {
+    ensure(parent);
+    e.included_in_stat = parent.energy;
+  } else delete e.included_in_stat;
   return out;
 }
 

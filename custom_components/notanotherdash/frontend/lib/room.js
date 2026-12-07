@@ -313,7 +313,7 @@ export class RoomView {
     const all = (model && model.devices) || {};
     const byKey = {};
     Object.keys(all).forEach((id) => (byKey[all[id].key] = all[id]));
-    const parents = meterParents(Object.keys(byKey), this.host.settings());
+    const parents = meterParents(Object.keys(byKey).map((k) => byKey[k]), this.host.energyPrefs ? this.host.energyPrefs() : null);
     return {
       parent: parents[dev.key] ? byKey[parents[dev.key]] : null,
       below: meterDescendants(dev.key, parents).map((k) => byKey[k])

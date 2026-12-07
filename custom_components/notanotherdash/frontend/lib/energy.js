@@ -426,7 +426,7 @@ export class EnergyView {
     const byVal = (a, b) => (b[key] || 0) - (a[key] || 0) || a.dev.name.localeCompare(b.dev.name, "de");
     // Hintereinander gemessene Steckdosen: oben die übergeordnete, darunter eingerückt die daran
     // hängenden und eine Zeile „Rest“. Summen zählen nur die obersten.
-    const parents = meterParents(rows.map((r) => r.dev.key), this.host.settings());
+    const parents = meterParents(rows.map((r) => r.dev), this.host.energyPrefs ? this.host.energyPrefs() : null);
     const kids = (k) => rows.filter((r) => parents[r.dev.key] === k).sort(byVal);
     const roots = rows.filter((r) => !parents[r.dev.key]).sort(byVal);
     const minus = (a, list, f) => (a[f] == null ? null : Math.max(0, a[f] - list.reduce((s, x) => s + (x[f] || 0), 0)));

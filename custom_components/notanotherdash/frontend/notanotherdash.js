@@ -652,6 +652,7 @@ class NotAnotherDashPanel extends HTMLElement {
       showGraph: () => this._settings.show_graph !== false,
       settings: () => this._settings,
       price: () => this._price().price,
+      energyPrefs: () => this._energyPrefs,
       reg: () => this._reg || {},
       model: () => this._model,
       timers: () => this._timers,
@@ -689,7 +690,8 @@ class NotAnotherDashPanel extends HTMLElement {
         areaName: (id) => this._areaName(id),
         devCfg: (key) => this._devCfg(key),
         timers: () => this._timers,
-        price: () => this._price().price
+        price: () => this._price().price,
+        energyPrefs: () => this._energyPrefs
       }),
       climate: new ClimateView(panelHost),
       light: new LightView(panelHost),
@@ -865,7 +867,7 @@ class NotAnotherDashPanel extends HTMLElement {
     if (Object.keys(this._model.devices || {}).length) {
       const act = this._activeDevices(null, true);
       // Leistung eines Geräts, das an einer ebenfalls gezählten Messsteckdose hängt, steckt schon in deren Wert.
-      const parents = meterParents(Object.keys(this._model.devices).map((id) => this._model.devices[id].key), this._settings);
+      const parents = meterParents(Object.keys(this._model.devices).map((id) => this._model.devices[id]), this._energyPrefs);
       const counted = {};
       act.forEach((x) => (counted[x.dev.key] = true));
       const w = act.reduce((a, x) => a + (counted[parents[x.dev.key]] ? 0 : x.ds.w || 0), 0);

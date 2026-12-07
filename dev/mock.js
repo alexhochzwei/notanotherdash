@@ -84,12 +84,12 @@ let settings = {
   devices: {
     d_fernseher: { standby: { enabled: true, off: 2, standby: 15 } },
     d_pflanzenlampe: { plan: { entity_id: "switch.pflanzenlampe", on: "06:00", hours: 16, active: true } },
-    d_schreibtisch: { warn_hours: 2, tile: "always" },
-    d_server: { parent: "d_serverschrank" }
+    d_schreibtisch: { warn_hours: 2, tile: "always" }
   }
 };
 let timers = { "switch.heizlufter": { end: new Date(now + 18 * 60e3).toISOString(), minutes: 30 } };
 let restarts = [];
+let prefsDevices = [{ stat_consumption: "sensor.serverschrank_energy", name: "Serverschrank" }, { stat_consumption: "sensor.server_energy", name: "Server", included_in_stat: "sensor.serverschrank_energy" }];
 const merge = (data, patch) => {
   const out = Object.assign({}, data);
   Object.keys(patch).forEach((k) => {
@@ -118,7 +118,8 @@ window.__hass = {
       case "notanotherdash/settings/get": return ok({ settings: settings, revision: 1 });
       case "notanotherdash/settings/save": settings = msg.settings; return ok({ revision: 2 });
       case "notanotherdash/settings/patch": settings = merge(settings, msg.patch); return ok({ revision: 2 });
-      case "energy/get_prefs": return ok({ energy_sources: [{ type: "grid", stat_energy_from: "sensor.stromzahler", number_energy_price: 0.32, entity_energy_price: null }], device_consumption: [] });
+      case "energy/get_prefs": return ok({ energy_sources: [{ type: "grid", stat_energy_from: "sensor.stromzahler", number_energy_price: 0.32, entity_energy_price: null }], device_consumption: prefsDevices });
+      case "energy/save_prefs": prefsDevices = msg.device_consumption; return ok(null);
       case "config/area_registry/list": return ok(areas);
       case "config/floor_registry/list": return ok([]);
       case "config/device_registry/list": return ok(devices);
