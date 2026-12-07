@@ -29,15 +29,19 @@ Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hausp
 
 Jeder Hauptschalter eines Geräts erscheint als Kachel in seinem Raum, neben den Lichtern: `switch`- oder `valve`-Entität ohne Entitätskategorie und ohne eigenen Namen (z. B. `switch.liv_tv`). Nebenschalter wie Kindersicherung, LED oder Netzwerkanzeige erscheinen nicht. Leistung, Energie, Durchfluss und Batterie kommen von Sensoren am selben Gerät.
 
-- **Verhalten** (Label am Gerät in HA, einstellbar unter Einstellungen → Geräte): **Normal** (Tippen schaltet), **Mit Timer** (beim Einschalten Dauer wählen, die Integration schaltet nach Ablauf aus, auch ohne offenes Dashboard und über einen Neustart hinweg), **Geschützt** (Schalten nur über die Detailansicht mit Rückfrage), **Nur Anzeige**, **Mit Zeitplan** (täglich ein und aus, eingestellt in der Raumansicht; geschaltet wird an den Grenzen wie bei einer Automation). Die Labels („Dashboard Timer“, „Dashboard geschützt“, „Dashboard nur Anzeige“, „Dashboard Zeitplan“) legt das Dashboard bei Bedarf selbst an.
+- **Verhalten** (Label am Gerät in HA, einstellbar unter Einstellungen → Geräte): **Normal** (Tippen schaltet), **Mit Timer** (beim Einschalten Dauer wählen, die Integration schaltet nach Ablauf aus, auch ohne offenes Dashboard und über einen Neustart hinweg), **Geschützt** (Schalten nur über die Detailansicht mit Rückfrage), **Nur Anzeige**, **Mit Zeitplan** (täglich ein und aus, eingestellt in der Raumansicht; geschaltet wird an den Grenzen wie bei einer Automation. Verpasste Grenzen holt die Integration nach: beim Start von HA, nach einer Änderung des Plans und sobald ein nicht erreichbares Gerät wieder da ist). Die Labels („Dashboard Timer“, „Dashboard geschützt“, „Dashboard nur Anzeige“, „Dashboard Zeitplan“) legt das Dashboard bei Bedarf selbst an.
 - **Standby-Erkennung** je Gerät: An, Standby oder Aus nach der gemessenen Leistung (Schwellen einstellbar). Standby zählt nicht als laufendes Gerät.
 - **Ventile** (Gerät mit Durchflusssensor): Karte „Bewässerung“ mit „Jetzt gießen“ für 1–10 min, Status, Tagesmenge und Batterie.
 - **Langes Drücken** auf eine Gerätekachel: Leistung der letzten 24 h, kWh heute, gestern und im Monat, Schutzmeldungen (z. B. Shelly Überhitzung).
-- **Übersicht:** laufende Geräte als Hinweis auf der Raumkachel, Chip „Geräte“ mit Anzahl und Leistung. **Energie:** Karte „Verbraucher“, sortierbar nach Leistung jetzt, heute oder Monat, mit dem nicht einzeln gemessenen Rest.
+- **Übersicht:** laufende Geräte als Hinweis auf der Raumkachel, Chip „Geräte“ mit Anzahl und Leistung. **Energie:** Karte „Verbraucher“, sortierbar nach Leistung jetzt, heute oder Monat, mit dem nicht einzeln gemessenen Rest. Mit einem Strompreis (Einstellungen → Energie) stehen die Kosten unter den kWh.
+- **Neu starten** (je Gerät einstellbar, bei Routern voreingestellt): Knopf in der Detailansicht, schaltet aus und nach 10 s wieder an. Läuft in der Integration, also auch, wenn das Tablet dabei kurz sein WLAN verliert.
+- **Hinweis bei Dauerbetrieb** (je Gerät 1–8 h, bei Heizlüftern 2 h voreingestellt): Läuft ein Gerät so lange ohne Timer, erscheint es unter „Hinweise“.
 
 ### Einstellungen
 
 Aufgebaut wie die iPad-Einstellungen: Seitenleiste mit Suche und Bereichen (Darstellung, Kopfzeile & Erinnerungen, Räume, Geräte, Anwesenheit, Energie, Gas & Brenner, Sauger), rechts gruppierte Listen. Unter „Geräte“ alle Geräte nach Raum oder Verhalten; je Gerät Name und Raum (direkt in HA), Symbol, Verhalten, Standby-Erkennung und Anzeige. Neue Geräte ohne Verhalten werden oben vorgeschlagen. Auf dem Handy erst die Liste, dann die Seite mit Zurück-Knopf.
+
+Jede Änderung gilt sofort; „Fertig“ schließt nur. Gespeichert wird nur das geänderte Feld, damit sich zwei Tablets nicht gegenseitig überschreiben. Entitäten wählst du auf einer eigenen Seite mit Suche.
 
 ### Energie einrichten
 
@@ -111,5 +115,8 @@ Zahnrad unten rechts **gedrückt halten**. Gespeichert wird in Home Assistant (`
 
 ```bash
 npm test                        # Tests für das Datenmodell (Node 18+)
+python3 -m pytest tests         # Tests für Zeitplan und Einstellungen (ohne Home Assistant)
 NOTANOTHERDASH_DEV=1            # Umgebungsvariable für HA: Frontend ohne Cache ausliefern
 ```
+
+**Ohne Home Assistant entwickeln:** `dev/` enthält ein nachgebautes HA mit Beispieldaten. `python3 -m http.server 8765` im Wurzelordner starten und `http://localhost:8765/dev/index.html` öffnen. `python3 dev/shots.py` klickt die wichtigsten Wege durch, meldet Konsolenfehler und schreibt die Bildschirmfotos nach `docs/img/` (braucht Playwright und Chrome).

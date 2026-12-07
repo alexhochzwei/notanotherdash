@@ -82,3 +82,50 @@ test("Zeitplan über Mitternacht", () => {
   assert.equal(w.offText, "02:00");
   assert.equal(planWindow({ on: "08:00", hours: 0 }), null);
 });
+
+import { mergeSettings, warnHours, restartOffered, healthIssues, motionFromHistory, setMotionHistory, roomSummary } from "../custom_components/notanotherdash/frontend/lib/model.js";
+
+test("Einstellungen: nur geänderte Felder, null löscht, Geräte einzeln", () => {
+  const data = { tint: "plum", devices: { a: { icon: "tv" }, b: { tile: false } } };
+  assert.deepEqual(mergeSettings(data, { tint: "forest" }), { tint: "forest", devices: data.devices });
+  assert.deepEqual(mergeSettings(data, { tint: null }), { devices: data.devices });
+  assert.deepEqual(mergeSettings(data, { devices: { a: { icon: "plug" }, b: null } }).devices, { a: { icon: "plug" } });
+  assert.equal(data.tint, "plum");
+});
+
+test("Dauerbetrieb und Neustart: Standardwerte nach Symbol", () => {
+  assert.equal(warnHours({ icon: "heater" }, {}), 2);
+  assert.equal(warnHours({ icon: "heater" }, { warn_hours: 0 }), 0);
+  assert.equal(warnHours({ icon: "tv" }, undefined), 0);
+  assert.equal(restartOffered({ icon: "router" }, {}), true);
+  assert.equal(restartOffered({ icon: "router" }, { restart: false }), false);
+  assert.equal(restartOffered({ icon: "tv" }, { restart: true }), true);
+});
+
+test("Hinweis, wenn ein Gerät länger als eingestellt ohne Timer läuft", () => {
+  const now = Date.parse("2026-12-07T12:00:00Z");
+  const st = Object.assign({}, states, { "switch.tv": { state: "on", attributes: {}, last_changed: "2026-12-07T08:30:00Z" } });
+  const model = buildModel(reg, {}, st);
+  const settings = { devices: { d1: { warn_hours: 2 } } };
+  const h = healthIssues(reg, st, settings, model, { now: now });
+  assert.equal(h.long.length, 1);
+  assert.equal(h.long[0].id, "switch.tv");
+  assert.equal(Math.round(h.long[0].hours * 10) / 10, 3.5);
+  assert.equal(healthIssues(reg, st, settings, model, { now: now, timers: { "switch.tv": { end: "x" } } }).long.length, 0);
+  assert.equal(healthIssues(reg, st, { devices: { d1: { warn_hours: 4 } } }, model, { now: now }).long.length, 0);
+});
+
+test("Letzte Bewegung aus dem Verlauf statt last_changed (HA-Neustart)", () => {
+  const now = 1000000000;
+  const hist = { "binary_sensor.m": [{ s: "off", lu: 100 }, { s: "on", lu: 200 }, { s: "off", lu: 260 }, { s: "unknown", lu: 900 }, { s: "off", lu: 901 }], "binary_sensor.n": [{ s: "off", lu: 100 }] };
+  const map = motionFromHistory(hist, now);
+  assert.deepEqual(map, { "binary_sensor.m": 260000 });
+  assert.equal(motionFromHistory({ x: [{ s: "on", lu: 5 }] }, now).x, now);
+  const room = { name: "Flur", lights: [], covers: [], climates: [], windows: [], presence: ["binary_sensor.m"], cameras: [], co2: [], scenes: [], devices: [] };
+  const st = { "binary_sensor.m": { entity_id: "binary_sensor.m", state: "off", attributes: {}, last_changed: new Date(now - 60000).toISOString() } };
+  setMotionHistory({ "binary_sensor.m": now - 3 * 3600000 });
+  assert.match(roomSummary(room, st, now).presence, /3 Std/);
+  setMotionHistory({});
+  assert.equal(roomSummary(room, st, now).presence, null);
+  setMotionHistory(null);
+});

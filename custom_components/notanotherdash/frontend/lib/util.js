@@ -24,3 +24,14 @@ export function localMidnight(ms, offsetDays) {
 export function statStart(row) {
   return typeof row.start === "number" ? row.start : Date.parse(row.start);
 }
+
+/** Einstellung nur für dieses Gerät (localStorage); ohne value lesen. */
+export function local(key, value) {
+  try {
+    if (value === undefined) return window.localStorage.getItem("notanotherdash." + key);
+    window.localStorage.setItem("notanotherdash." + key, value);
+  } catch (e) {
+    return null;
+  }
+  return value;
+}

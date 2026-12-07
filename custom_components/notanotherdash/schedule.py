@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import SCHEDULE_STORAGE_KEY, STORAGE_VERSION
+from .plan import parse_time  # noqa: F401 – auch von außen genutzt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,17 +47,6 @@ def presence(state: State | None) -> bool | None:
     except ValueError:
         # person/device_tracker in einer anderen Zone
         return False
-
-
-def parse_time(value: Any) -> tuple[int, int] | None:
-    try:
-        h, m = str(value).split(":")[:2]
-        h, m = int(h), int(m)
-    except (ValueError, TypeError):
-        return None
-    if 0 <= h < 24 and 0 <= m < 60:
-        return h, m
-    return None
 
 
 def due_entries(schedule: list[dict], now: datetime, runs: dict[str, dict]) -> list[dict]:

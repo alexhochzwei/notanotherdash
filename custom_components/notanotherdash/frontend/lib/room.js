@@ -21,6 +21,8 @@ import {
   planWindow,
   fmtMin,
   watts,
+  restartOffered,
+  fmtEuro,
   HVAC_LABEL,
   PRESET_LABEL
 } from "./model.js";
@@ -312,7 +314,12 @@ export class RoomView {
   }
 
   devState(dev) {
-    return deviceState(dev, this.hass.states, this.devCfg(dev), this.timers()[dev.id], Date.now());
+    const ds = deviceState(dev, this.hass.states, this.devCfg(dev), this.timers()[dev.id], Date.now());
+    if (this.host.restarts && this.host.restarts().indexOf(dev.id) >= 0) {
+      ds.restarting = true;
+      ds.text = ds.base = "Startet neu …";
+    }
+    return ds;
   }
 
   devicesHtml() {
@@ -503,6 +510,8 @@ export class RoomView {
       else
         html += '<div class="drow"><span>' + (d.valve ? "Offen" : "Ein / Aus") + '</span><button class="sw' + (ds.on ? " on" : "") + '" role="switch" aria-checked="' + ds.on + '" data-dswitch="' + esc(d.id) + '" aria-label="Ein oder aus"></button></div>';
     }
+    if (restartOffered(d, this.devCfg(d)) && ds.on && !ds.restarting)
+      html += '<button class="dbig" data-drestart="' + esc(d.id) + '">' + icon("refresh") + "Neu starten …</button>";
     if (timers[d.id] && ds.on)
       html += '<div class="drow"><span>Timer</span><span class="cap">noch ' + fmtMin(ds.left || 0) + '</span><button class="scene" data-dtimercancel="' + esc(d.id) + '">Abbrechen</button></div>';
     if (d.power) {
@@ -529,7 +538,8 @@ export class RoomView {
       html += '<div class="dlabel">Leistung</div><div class="drow"><span>Jetzt</span><span class="dval">' + (w != null ? fmtNum(w, w < 10 ? 1 : 0) + " W" : "–") + "</span></div>" + graph;
     }
     if (d.energy && data && data.today != null) {
-      const k = (v) => fmtNum(v, v < 10 ? 2 : 1) + " kWh";
+      const price = parseFloat(this.host.settings().electricity_price);
+      const k = (v) => fmtNum(v, v < 10 ? 2 : 1) + " kWh" + (price > 0 ? "<small class=\"cap\">" + fmtEuro(v * price) + "</small>" : "");
       html +=
         '<div class="dstats"><div><span class="cap">Heute</span><b>' + k(data.today) + '</b></div><div><span class="cap">Gestern</span><b>' + k(data.yesterday) +
         '</b></div><div><span class="cap">Monat</span><b>' + k(data.month) + "</b></div></div>";
@@ -564,6 +574,13 @@ export class RoomView {
     if (!d) return head("Gerät", "Nicht gefunden");
     const on = this.devState(d).on;
     const name = shortName(d.name, this.room.name);
+    if (this.detail.restart)
+      return (
+        '<div class="cicon">' + icon("refresh") + "</div>" +
+        '<div class="dtitle">' + esc(name) + " neu starten?</div>" +
+        '<div class="ctext">Das Gerät geht aus und nach 10 Sekunden wieder an. Hängt dieses Tablet an dem Gerät (z. B. WLAN), ist es kurz offline; eingeschaltet wird trotzdem.</div>' +
+        '<div class="cbtns"><button class="scene" data-ddevice="' + esc(d.id) + '">Abbrechen</button><button class="scene go" data-drestartgo="' + esc(d.id) + '">Neu starten</button></div>'
+      );
     return (
       '<div class="cicon">' + icon("power") + "</div>" +
       '<div class="dtitle">' + esc(name) + (on ? " ausschalten?" : " einschalten?") + "</div>" +
@@ -633,6 +650,14 @@ export class RoomView {
     }));
     q("[data-ddevice]").forEach((b) => (b.onclick = () => this.openDetail({ kind: "device", id: b.getAttribute("data-ddevice") })));
     q("[data-dconfirm]").forEach((b) => (b.onclick = () => this.openDetail({ kind: "confirm", id: b.getAttribute("data-dconfirm") })));
+    q("[data-drestart]").forEach((b) => (b.onclick = () => this.openDetail({ kind: "confirm", id: b.getAttribute("data-drestart"), restart: true })));
+    q("[data-drestartgo]").forEach((b) => (b.onclick = () => {
+      const d = this.devById(b.getAttribute("data-drestartgo"));
+      this.host.restartDevice(b.getAttribute("data-drestartgo"));
+      if (d) this.host.toast(shortName(d.name, this.room.name) + " startet neu");
+      this.detail = null;
+      this.render();
+    }));
     q("[data-dconfirmed]").forEach((b) => (b.onclick = () => {
       const d = this.devById(b.getAttribute("data-dconfirmed"));
       if (d) this.devSwitch(d, !this.devState(d).on);

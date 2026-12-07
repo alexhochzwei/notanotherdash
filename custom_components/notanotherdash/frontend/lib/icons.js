@@ -45,6 +45,7 @@ const P = {
   router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M8 13V8M16 13V8M7 16.5h.01"/>',
   heater: '<rect x="4" y="5" width="16" height="13" rx="3"/><path d="M8 9v5M12 9v5M16 9v5M7 21v-3M17 21v-3"/>',
   fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2 3 0 5M14 12c4 0 7 1 7 4 0 2-3 2-5 0M12 14c0 4-1 7-4 7-2 0-2-3 0-5M10 12c-4 0-7-1-7-4 0-2 3-2 5 0"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/>',
   power: '<path d="M12 3v9M6.3 7.5a8 8 0 1 0 11.4 0"/>',

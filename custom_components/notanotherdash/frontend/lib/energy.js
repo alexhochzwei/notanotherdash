@@ -4,7 +4,7 @@
 // Daten aus den Langzeit-Statistiken des Recorders (keine eigene Speicherung).
 
 import { esc, localMidnight as midnight, statStart as startOf } from "./util.js";
-import { fmtNum, deviceState } from "./model.js";
+import { fmtNum, deviceState, fmtEuro } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
@@ -427,7 +427,8 @@ export class EnergyView {
     const top = Math.max.apply(null, rows.map((r) => r[key] || 0).concat([0.0001]));
     const measured = rows.reduce((a, r) => a + (r.now || 0), 0);
     const hw = housePower != null && isFinite(housePower) ? (powerUnit === "kW" ? housePower * 1000 : housePower) : null;
-    const k = (v) => (v == null ? "–" : fmtNum(v, v < 10 ? 2 : 1) + " kWh");
+    const price = parseFloat(this.host.settings().electricity_price);
+    const k = (v) => (v == null ? "–" : fmtNum(v, v < 10 ? 2 : 1) + " kWh" + (price > 0 ? "<small>" + fmtEuro(v * price) + "</small>" : ""));
     const wTxt = (v) => (v == null ? "–" : v >= 1000 ? fmtNum(v / 1000, 2) + " kW" : fmtNum(v, v < 10 ? 1 : 0) + " W");
     const areaName = (id) => (this.host.areaName ? this.host.areaName(id) : "");
     const seg = [["now", "Jetzt"], ["today", "Heute"], ["month", "Monat"]]

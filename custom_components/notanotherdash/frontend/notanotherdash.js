@@ -3,8 +3,9 @@
 // keine privaten Klassenfelder, kein @container, kein structuredClone.
 // Aktualisiert wird gezielt: nur die Kacheln, deren Entitäten sich geändert haben.
 
-import { CSS, TINTS, TINT_NAMES } from "./lib/styles.js";
-import { esc } from "./lib/util.js";
+import { CSS, TINTS } from "./lib/styles.js";
+import { esc, local } from "./lib/util.js";
+import { installSettings } from "./lib/settings.js";
 import { icon, weatherIcon } from "./lib/icons.js";
 import { RoomView } from "./lib/room.js";
 import { EnergyView } from "./lib/energy.js";
@@ -24,31 +25,19 @@ import {
   deviceState,
   fmtMin,
   shortName,
-  listDevices,
-  behaviorLabels,
-  BEHAVIORS,
-  DEVICE_ICONS,
   openWindows,
   healthIssues,
-  ago
+  ago,
+  setMotionHistory,
+  motionFromHistory,
+  noteMotionEnd
 } from "./lib/model.js";
 
 /** Ab dieser Breite abwärts stellt sich das Dashboard auf Handy-Ansicht um (gleich wie in styles.js). */
 const MOBILE_MQ = "(max-width: 600px)";
 const LONG_PRESS_MS = 600;
 const HEALTH_EVERY_MS = 30000; // Batterien und Erreichbarkeit höchstens so oft neu prüfen
-const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 const REGISTRY_EVENTS = ["area_registry_updated", "floor_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated"];
-
-function local(key, value) {
-  try {
-    if (value === undefined) return window.localStorage.getItem("notanotherdash." + key);
-    window.localStorage.setItem("notanotherdash." + key, value);
-  } catch (e) {
-    return null;
-  }
-  return value;
-}
 
 const LINE_COLORS = { SUBWAY: "#6f9ff0", TRAM: "#f2a65a", BUS: "#e0786a", REGIONAL_RAIL: "#9fd38a", SUBURBAN: "#5ec8a8", RAIL: "#c9b6f2" };
 
@@ -101,7 +90,7 @@ class NotAnotherDashPanel extends HTMLElement {
     this._waste = [];
     this._tab = "look";
     this._timers = {};
-    this._health = { battery: [], offline: [] };
+    this._health = { battery: [], offline: [], long: [] };
     this._healthAt = 0;
     this._info = null; // offenes Hinweisblatt: "windows" | "health"
     this._lastTouch = Date.now();
@@ -250,11 +239,15 @@ class NotAnotherDashPanel extends HTMLElement {
     this._unsubs.push(
       conn.subscribeMessage(
         (msg) => {
+          // Eigene Änderungen sind schon lokal; erst wieder übernehmen, wenn keine mehr unterwegs ist.
+          if (this._savesPending) return;
           this._settings = msg.settings || {};
           this._applyLook();
           this._rebuild();
           this._subscribeForecast();
           this._loadWaste();
+          const ae = this.shadowRoot.activeElement;
+          if (this._q(".settings").classList.contains("open") && !(ae && /^(INPUT|SELECT)$/.test(ae.tagName))) this._renderSettings();
         },
         { type: "notanotherdash/settings/subscribe" }
       )
@@ -265,6 +258,7 @@ class NotAnotherDashPanel extends HTMLElement {
         .subscribeMessage(
           (msg) => {
             this._timers = (msg && msg.timers) || {};
+            this._restarts = (msg && msg.restarts) || [];
             this._devicesChanged();
           },
           { type: "notanotherdash/timers/subscribe" }
@@ -288,7 +282,7 @@ class NotAnotherDashPanel extends HTMLElement {
   }
 
   async _saveDevCfg(key, cfg) {
-    const devices = Object.assign({}, this._settings.devices || {});
+    const devices = {};
     devices[key] = cfg;
     await this._savePatch({ devices: devices });
     this._devicesChanged();
@@ -311,6 +305,44 @@ class NotAnotherDashPanel extends HTMLElement {
       this._devicesChanged();
     } catch (e) {
       this._toast("Befehl fehlgeschlagen");
+    }
+  }
+
+  /** Gerät aus, kurz warten, wieder an. Läuft in der Integration, auch wenn dabei das WLAN wegfällt. */
+  async _restartDevice(id) {
+    try {
+      const res = await this._hass.callWS({ type: "notanotherdash/device/restart", entity_id: id, seconds: 10 });
+      this._restarts = (res && res.restarts) || [];
+      this._devicesChanged();
+    } catch (e) {
+      this._toast("Neustart fehlgeschlagen");
+    }
+  }
+
+  /** Letzte echte Bewegung je Raum aus dem Verlauf laden (24 h), damit ein HA-Neustart nicht als Bewegung zählt. */
+  async _loadMotion() {
+    const ids = [];
+    Object.keys(this._model.rooms).forEach((rid) => this._model.rooms[rid].presence.forEach((id) => ids.push(id)));
+    this._presenceIds = ids;
+    if (!ids.length) return;
+    const key = ids.join(",");
+    if (key === this._motionKey) return;
+    this._motionKey = key;
+    try {
+      const end = new Date();
+      const hist = await this._hass.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(end.getTime() - 24 * 3600000).toISOString(),
+        end_time: end.toISOString(),
+        entity_ids: ids,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false
+      });
+      setMotionHistory(motionFromHistory(hist, end.getTime()));
+      Object.keys(this._model.rooms).forEach((rid) => this._renderTile(rid));
+    } catch (e) {
+      this._motionKey = null;
     }
   }
 
@@ -386,6 +418,7 @@ class NotAnotherDashPanel extends HTMLElement {
     this._last = {};
     Object.keys(this._watch).forEach((eid) => (this._last[eid] = this._hass.states[eid]));
     this._checkHealth(true);
+    this._loadMotion();
     this._renderRooms();
     this._renderChips();
     this._renderWeather();
@@ -406,6 +439,8 @@ class NotAnotherDashPanel extends HTMLElement {
     let any = false;
     Object.keys(this._watch).forEach((eid) => {
       if (states[eid] !== this._last[eid]) {
+        const was = this._last[eid];
+        if (was && was.state === "on" && states[eid] && states[eid].state === "off" && (this._presenceIds || []).indexOf(eid) >= 0) noteMotionEnd(eid, Date.now());
         this._last[eid] = states[eid];
         this._watch[eid].forEach((rid) => (dirty[rid] = true));
         any = true;
@@ -460,9 +495,10 @@ class NotAnotherDashPanel extends HTMLElement {
     const now = Date.now();
     if (!force && now - this._healthAt < HEALTH_EVERY_MS) return false;
     this._healthAt = now;
-    const before = this._health.battery.length + "|" + this._health.offline.length;
-    this._health = healthIssues(this._reg || {}, this._hass.states, this._settings, this._model);
-    return before !== this._health.battery.length + "|" + this._health.offline.length;
+    const key = (h) => h.battery.length + "|" + h.offline.length + "|" + h.long.length;
+    const before = key(this._health);
+    this._health = healthIssues(this._reg || {}, this._hass.states, this._settings, this._model, { now: now, timers: this._timers });
+    return before !== key(this._health);
   }
 
   // ---------- Ruhemodus (je Gerät): nach einiger Zeit ohne Berührung Übersicht und abgedunkelte Uhr ----------
@@ -588,6 +624,7 @@ class NotAnotherDashPanel extends HTMLElement {
       hass: () => this._hass,
       toast: (text) => this._toast(text),
       showGraph: () => this._settings.show_graph !== false,
+      settings: () => this._settings,
       reg: () => this._reg || {},
       model: () => this._model,
       timers: () => this._timers,
@@ -595,6 +632,8 @@ class NotAnotherDashPanel extends HTMLElement {
       saveDevCfg: (key, cfg) => this._saveDevCfg(key, cfg),
       setTimer: (id, m) => this._setTimer(id, m),
       cancelTimer: (id, off) => this._cancelTimer(id, off),
+      restarts: () => this._restarts || [],
+      restartDevice: (id) => this._restartDevice(id),
       floorName: (id) => {
         const f = (this._reg && this._reg.floors ? this._reg.floors : []).filter((x) => x.floor_id === id)[0];
         return f ? f.name : "";
@@ -791,7 +830,7 @@ class NotAnotherDashPanel extends HTMLElement {
       const w = act.reduce((a, x) => a + (x.ds.w || 0), 0);
       devices = this._chip("plug", "#f2a65a", "Geräte", act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : ""));
     }
-    const issues = this._health.battery.length + this._health.offline.length;
+    const issues = this._health.battery.length + this._health.offline.length + this._health.long.length;
     this._q(".chips").innerHTML =
       (issues ? this._chip("wrench", "currentColor", String(issues), "", "health", "warn").replace("<button ", '<button aria-label="' + issues + (issues === 1 ? " Hinweis" : " Hinweise") + '" ') : "") +
       this._chip("bulb", "#f2a65a", "Licht", t.lights + " an") +
@@ -846,8 +885,9 @@ class NotAnotherDashPanel extends HTMLElement {
       const rows = (items, right) =>
         '<div class="group">' + items.map((x) => '<button class="row link" data-inforoom="' + esc(x.room.id) + '"><div><div class="t">' + esc(x.name) + '</div><div class="d">' + esc(x.room.name) + "</div></div>" + right(x) + icon("chev") + "</button>").join("") + "</div>";
       if (h.battery.length) body += '<div class="ilbl">Batterie schwach</div>' + rows(h.battery, (x) => '<span class="ival low">' + (x.pct != null ? Math.round(x.pct) + " %" : "schwach") + "</span>");
+      if (h.long.length) body += '<div class="ilbl">Läuft schon lange</div>' + rows(h.long, (x) => '<span class="ival low">' + fmtMin(Math.round(x.hours * 60)) + "</span>");
       if (h.offline.length) body += '<div class="ilbl">Nicht erreichbar</div>' + rows(h.offline, () => "");
-      if (!body) body = '<div class="note">Alles in Ordnung: keine schwache Batterie, alle Geräte erreichbar.</div>';
+      if (!body) body = '<div class="note">Alles in Ordnung: keine schwache Batterie, alle Geräte erreichbar, kein Gerät im Dauerbetrieb.</div>';
     }
     el.innerHTML =
       '<div class="edetail"><div class="sheet edsheet infosheet" role="dialog" aria-label="' + title + '">' +
@@ -942,662 +982,6 @@ class NotAnotherDashPanel extends HTMLElement {
     el.innerHTML = html;
   }
 
-  // ---------- Einstellungen ----------
-
-  _openSettings() {
-    this._draft = JSON.parse(JSON.stringify(this._settings || {}));
-    this._devDetail = null;
-    this._sQuery = "";
-    this._sPane = false;
-    this._q(".settings").classList.add("open");
-    this._renderSettings();
-  }
-
-  _closeSettings() {
-    this._q(".settings").classList.remove("open");
-  }
-
-  async _saveSettings() {
-    try {
-      await this._hass.callWS({ type: "notanotherdash/settings/save", settings: this._draft });
-      this._settings = this._draft;
-      this._applyLook();
-      this._rebuild();
-      this._subscribeForecast();
-      this._loadWaste();
-      this._closeSettings();
-    } catch (e) {
-      this._toast("Speichern fehlgeschlagen");
-    }
-  }
-
-  /** Einzelne Einstellungen aus einer Ansicht heraus speichern (z. B. Reinigungsplan). */
-  async _savePatch(patch) {
-    const next = Object.assign({}, this._settings, patch);
-    await this._hass.callWS({ type: "notanotherdash/settings/save", settings: next });
-    this._settings = next;
-  }
-
-  _entityOptions(filter, current) {
-    const states = this._hass.states;
-    const ids = Object.keys(states).filter((id) => filter(id, states[id])).sort();
-    return (
-      '<option value="">– keine –</option>' +
-      ids
-        .map((id) => {
-          const n = states[id].attributes.friendly_name || id;
-          return '<option value="' + esc(id) + '"' + (id === current ? " selected" : "") + ">" + esc(n) + " (" + esc(id) + ")</option>";
-        })
-        .join("")
-    );
-  }
-
-  // ---------- Einstellungen (Aufbau wie die iPad-Einstellungen) ----------
-
-  _pages() {
-    return [
-      [
-        { key: "look", title: "Darstellung", icon: "paint", color: "#8e5cf7" },
-        { key: "side", title: "Kopfzeile & Erinnerungen", icon: "layout", color: "#f08a24" }
-      ],
-      [
-        { key: "rooms", title: "Räume", icon: "home", color: "#2f7cf6" },
-        { key: "devices", title: "Geräte", icon: "plug", color: "#34b75a" },
-        { key: "presence", title: "Anwesenheit", icon: "person", color: "#20a8b8" }
-      ],
-      [
-        { key: "energy", title: "Energie", icon: "bolt", color: "#2fb36b" },
-        { key: "burner", title: "Gas & Brenner", icon: "flame", color: "#f07a2a" },
-        { key: "vacuum", title: "Sauger", icon: "vacuum", color: "#5b5fe0" }
-      ]
-    ];
-  }
-
-  _tileIcon(name, color, size) {
-    return '<span class="stile' + (size ? " " + size : "") + '" style="background:' + color + '">' + icon(name) + "</span>";
-  }
-
-  /** Abschnitt: Überschrift, gruppierte Zeilen, Fußnote. */
-  _sec(header, rows, footer) {
-    return (
-      '<div class="sec">' +
-      (header ? '<div class="shdr">' + esc(header) + "</div>" : "") +
-      '<div class="group">' + rows + "</div>" +
-      (footer ? '<div class="sfoot">' + footer + "</div>" : "") +
-      "</div>"
-    );
-  }
-
-  _swRow(title, desc, on, attrs) {
-    return (
-      '<div class="row"><div><div class="t">' + esc(title) + "</div>" + (desc ? '<div class="d">' + esc(desc) + "</div>" : "") + "</div>" +
-      '<button class="sw' + (on ? " on" : "") + '" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(title) + '" ' + attrs + "></button></div>"
-    );
-  }
-
-  _pageHtml(key) {
-    const d = this._draft;
-    const reg = this._reg || {};
-    if (key === "look") {
-      const lite = local("lite") || "auto";
-      return (
-        this._sec(
-          "Dieses Gerät",
-          '<div class="row"><div><div class="t">Lite-Modus</div><div class="d">Ohne Unschärfe und Schatten, für ältere iPads</div></div><div class="seg" data-local="lite">' +
-            [["auto", "Auto"], ["on", "An"], ["off", "Aus"]].map((o) => '<button data-val="' + o[0] + '" class="' + (lite === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
-            "</div></div>" +
-            '<div class="row"><div><div class="t">Ruhemodus</div><div class="d">Ohne Berührung: Übersicht und abgedunkelte Uhr</div></div><div class="seg" data-local="idle">' +
-            IDLE_CHOICES.map((o) => '<button data-val="' + o[0] + '" class="' + ((local("idle") || "0") === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
-            "</div></div>",
-          "Gilt nur für dieses Tablet bzw. diesen Browser."
-        ) +
-        this._sec(
-          "Alle Geräte",
-          '<div class="row"><div><div class="t">Hintergrund-Farbton</div><div class="d">' + TINT_NAMES[TINTS[d.tint] ? d.tint : "plum"] + '</div></div><div style="margin-left:auto;display:flex;gap:10px">' +
-            Object.keys(TINTS).map((k) => '<button class="tint' + ((d.tint || "plum") === k ? " on" : "") + '" data-tint="' + k + '" aria-label="' + TINT_NAMES[k] + '" style="background:' + TINTS[k] + '"></button>').join("") +
-            "</div></div>" +
-            this._swRow("Temperaturverlauf in der Heizungskarte", "", d.show_graph !== false, 'data-flag="show_graph"')
-        )
-      );
-    }
-    if (key === "side") {
-      return (
-        this._sec(
-          "Kopfzeile",
-          this._entRow("weather_entity", "Wetter", "Ohne Auswahl die erste Wetter-Entität", (id) => domainOf(id) === "weather") +
-            this._entRow("outdoor_temp_entity", "Außentemperatur", "Ersetzt die Temperatur des Wetterdienstes", (id, s) => domainOf(id) === "sensor" && (s.attributes.device_class === "temperature" || s.attributes.unit_of_measurement === "°C"))
-        ) +
-        this._sec("Erinnerungen", this._entRow("waste_calendar", "Müllkalender", "Termine der nächsten zwei Wochen", (id) => domainOf(id) === "calendar")) +
-        this._sec(
-          "Abfahrten",
-          this._depRow() +
-            '<div class="row"><div><div class="t">Anzahl Abfahrten</div></div><div class="seg" data-seg="departures_count">' +
-            [2, 3, 4].map((n) => '<button data-val="' + n + '" class="' + ((d.departures_count || 3) === n ? "on" : "") + '">' + n + "</button>").join("") +
-            "</div></div>"
-        )
-      );
-    }
-    if (key === "rooms") {
-      const hidden = d.hidden_rooms || [];
-      return this._sec(
-        "In der Übersicht zeigen",
-        (reg.areas || [])
-          .slice()
-          .sort((a, b) => a.name.localeCompare(b.name, "de"))
-          .map((a) => this._swRow(a.name, "", hidden.indexOf(a.area_id) < 0, 'data-room="' + esc(a.area_id) + '"'))
-          .join(""),
-        "Räume kommen aus den Bereichen in Home Assistant. Einzelne Geräte blendest du unter „Geräte“ aus oder in HA mit dem Label „Dashboard aus“."
-      );
-    }
-    if (key === "presence") {
-      const PRES = ["input_boolean", "binary_sensor", "switch", "person", "device_tracker", "zone", "group"];
-      return this._sec(
-        "",
-        this._entRow("presence_entity", "Anwesenheit", "Zuhause = an / home / Personen in der Zone > 0", (id) => PRES.indexOf(domainOf(id)) >= 0) +
-          this._entRow("guest_entity", "Gäste", "Schalter (input_boolean) für „Gäste da“ im Klima-Panel", (id) => ["input_boolean", "switch"].indexOf(domainOf(id)) >= 0) +
-          this._entRow("return_entity", "Rückkehrtermin", "input_datetime mit Datum und Uhrzeit", (id, s) => domainOf(id) === "input_datetime" && s.attributes.has_date && s.attributes.has_time),
-        "Das Dashboard zeigt und schaltet nur diese Entitäten. Was bei Abwesenheit passiert, regeln deine Automationen in Home Assistant. Auch der Zeitplan des Saugers richtet sich nach der Anwesenheit."
-      );
-    }
-    if (key === "energy") {
-      const isTotal = (s) => s.attributes.state_class === "total_increasing" || s.attributes.state_class === "total";
-      return (
-        this._sec(
-          "Zähler",
-          this._entRow("gas_entity", "Gaszähler", "Zählerstand (kWh oder m³) mit Langzeitstatistik", (id, s) => domainOf(id) === "sensor" && isTotal(s) && (s.attributes.device_class === "gas" || s.attributes.device_class === "energy")) +
-            this._entRow("electricity_entity", "Stromzähler", "Zählerstand in kWh", (id, s) => domainOf(id) === "sensor" && isTotal(s) && s.attributes.device_class === "energy") +
-            this._entRow("power_entity", "Aktuelle Leistung", "Strom jetzt in W", (id, s) => domainOf(id) === "sensor" && s.attributes.device_class === "power")
-        ) +
-        this._sec(
-          "Gasmodell",
-          '<div class="row"><div><div class="t">Heizgrenze</div><div class="d">Auto: aus dem Verlauf gelernt</div></div><div class="seg" data-seg="hdd_base">' +
-            [0, 12, 15, 18].map((n) => '<button data-val="' + n + '" class="' + ((d.hdd_base || 0) === n ? "on" : "") + '">' + (n ? n + "°" : "Auto") + "</button>").join("") +
-            "</div></div>" +
-            '<div class="row"><div><div class="t">Modell lernt ab</div><div class="d">Leer = ganze Historie</div></div><input type="date" class="dinput" data-date="model_since" value="' + esc(d.model_since || "") + '"></div>' +
-            '<div class="row"><div><div class="t">Gas-Grundpreis pro Monat</div></div><input type="number" step="0.01" min="0" class="dinput" data-num="gas_base_price_month" value="' + esc(d.gas_base_price_month != null ? d.gas_base_price_month : "") + '" placeholder="€"></div>' +
-            this._entRow("energy_temp_entity", "Außentemperatur (Historie)", "Ergänzt ältere Tage für das Modell", (id, s) => domainOf(id) === "sensor" && (s.attributes.device_class === "temperature" || s.attributes.unit_of_measurement === "°C")),
-          "Heizgrenze und Lernzeitraum bestimmen die Gas-Prognose. Der Grundpreis zählt nur in der Monatskachel."
-        ) +
-        this._sec(
-          "Verbraucher",
-          '<button class="row link" data-page="devices"><div class="t">Geräte in der Verbraucherliste</div><span class="val">' +
-            ((this._model && Object.keys(this._model.devices || {}).filter((k) => this._model.devices[k].power || this._model.devices[k].energy).length) || 0) + "</span>" + icon("chev") + "</button>",
-          "Steckdosen mit Leistungsmessung erscheinen automatisch. Welche gezeigt werden, legst du je Gerät fest."
-        )
-      );
-    }
-    if (key === "burner") {
-      const tempOnly = (id, s) => domainOf(id) === "sensor" && (s.attributes.device_class === "temperature" || s.attributes.unit_of_measurement === "°C");
-      return (
-        this._sec(
-          "Brenner",
-          this._entRow("burner_entity", "Brenner an", "binary_sensor, der an ist, solange der Brenner läuft", (id) => domainOf(id) === "binary_sensor") +
-            this._entRow("burner_starts_entity", "Brennerstarts heute", "Zähler, der um Mitternacht auf 0 springt", (id, s) => domainOf(id) === "sensor" && !!s.attributes.state_class && s.attributes.device_class !== "temperature") +
-            this._entRow("burner_runtime_entity", "Brennerlaufzeit heute", "Laufzeit seit Mitternacht (h, min oder s)", (id, s) => domainOf(id) === "sensor" && ["h", "min", "s"].indexOf(s.attributes.unit_of_measurement) >= 0),
-          "Für den Tab „Brenner“ in der Gas-Analyse. Nötig ist nur „Brenner an“."
-        ) +
-        this._sec(
-          "Typenschild",
-          this._numRow("gas_kwh_per_unit", "Energie je Einheit Gas", "kWh je m³; bei Zählern in kWh leer lassen", "kWh") +
-            this._numRow("burner_min_kw", "Kleinste Brennerleistung", "In kW", "kW") +
-            this._numRow("burner_max_kw", "Größte Brennerleistung", "In kW", "kW")
-        ) +
-        this._sec(
-          "Fühler",
-          this._entRow("boiler_return_entity", "Kesselrücklauf", "Für die Brennwertnutzung", tempOnly) +
-            this._numRow("condensing_temp", "Taupunkt", "Leer = 55 °C", "°C") +
-            this._entRow("dhw_flow_entity", "Speicherladeleitung", "Warmwasser-Läufe erkennen (+10 K)", tempOnly)
-        )
-      );
-    }
-    if (key === "vacuum") {
-      const map = d.vacuum_rooms || {};
-      const robot = this._robotRooms;
-      return this._sec(
-        "",
-        this._entRow("vacuum_entity", "Saugroboter", "Roborock oder anderer Saugroboter", (id) => domainOf(id) === "vacuum") +
-          '<div class="row"><div><div class="t">Räume zuordnen</div><div class="d">Lädt die Räume aus der Roborock-Karte</div></div>' +
-          '<button class="sbtn" data-loadrooms="1">' + (robot ? "Neu laden" : "Räume laden") + "</button></div>" +
-          (robot === false ? '<div class="row"><div class="d">Räume konnten nicht geladen werden. Ist die Roborock-Integration eingerichtet und der Sauger ausgewählt?</div></div>' : "") +
-          (robot
-            ? (reg.areas || [])
-                .slice()
-                .sort((a, b) => a.name.localeCompare(b.name, "de"))
-                .map(
-                  (a) =>
-                    '<div class="row"><div class="t">' + esc(a.name) + '</div><select class="ent" data-room-map="' + esc(a.area_id) + '"><option value="">– nicht zugeordnet –</option>' +
-                    robot.map((r) => '<option value="' + esc(r.id) + '"' + (String(map[a.area_id]) === String(r.id) ? " selected" : "") + ">" + esc(r.name) + " (" + esc(r.id) + ")</option>").join("") +
-                    "</select></div>"
-                )
-                .join("")
-            : Object.keys(map).length
-            ? '<div class="row"><div class="d">' + Object.keys(map).length + " Bereiche zugeordnet</div></div>"
-            : "")
-      );
-    }
-    if (key === "devices") return this._devicesPage();
-    if (key === "about") {
-      const m = this._model || { rooms: {}, devices: {} };
-      return this._sec(
-        "",
-        '<div class="row"><div class="t">Version</div><span class="val">' + esc((this._panelConfig && this._panelConfig.version) || "") + "</span></div>" +
-          '<div class="row"><div class="t">Räume</div><span class="val">' + Object.keys(m.rooms).length + "</span></div>" +
-          '<div class="row"><div class="t">Geräte</div><span class="val">' + Object.keys(m.devices || {}).length + "</span></div>",
-        "Einstellungen und Daten kommen aus deiner Home-Assistant-Instanz und gelten für alle Tablets."
-      );
-    }
-    return "";
-  }
-
-  _allDevices() {
-    return listDevices(this._reg || {}, this._hass.states, this._draft || this._settings, (this._reg || {}).labels);
-  }
-
-  _areaName(id) {
-    const a = ((this._reg && this._reg.areas) || []).filter((x) => x.area_id === id)[0];
-    return a ? a.name : "";
-  }
-
-  _devRow(dev) {
-    const ds = deviceState(dev, this._hass.states, (this._draft.devices || {})[dev.key], this._timers[dev.id], Date.now());
-    const beh = BEHAVIORS.filter((b) => b.key === dev.behavior)[0];
-    const cfg = (this._draft.devices || {})[dev.key] || {};
-    let val = dev.hidden ? "Dashboard aus" : beh ? beh.label : "";
-    if (!dev.hidden && cfg.standby && cfg.standby.enabled !== false && dev.behavior === "normal") val = "Standby-Erkennung";
-    const color = dev.hidden ? "#4a4a50" : ds.on ? "#34b75a" : "#6b6b73";
-    return (
-      '<button class="row link dev" data-devopen="' + esc(dev.key) + '">' + this._tileIcon(dev.icon, color) +
-      '<div><div class="t">' + esc(dev.name) + '</div><div class="d">' + esc(ds.text) + '</div></div><span class="val">' + esc(val) + "</span>" + icon("chev") + "</button>"
-    );
-  }
-
-  _devicesPage() {
-    const list = this._allDevices();
-    if (!list.length) return '<div class="sfoot">Keine schaltbaren Geräte gefunden. Steckdosen und Ventile erscheinen hier, sobald sie in Home Assistant einem Gerät mit Hauptschalter angehören.</div>';
-    const d = this._draft;
-    const seen = d.devices_seen || [];
-    const fresh = list.filter((x) => !x.hidden && x.behavior === "normal" && !(d.devices || {})[x.key] && seen.indexOf(x.key) < 0);
-    let html =
-      '<div class="seg wide" data-devgroup="1"><button class="' + (this._devGroup !== "behavior" ? "on" : "") + '" data-val="room">Nach Raum</button><button class="' +
-      (this._devGroup === "behavior" ? "on" : "") + '" data-val="behavior">Nach Verhalten</button></div>';
-    if (fresh.length) {
-      const f = fresh[0];
-      html +=
-        '<div class="snew">' + this._tileIcon(f.icon, "#2f7cf6", "lg") +
-        '<div><div class="t">' + (fresh.length > 1 ? fresh.length + " neue Geräte" : "Neues Gerät: " + esc(f.name)) + '</div><div class="d">' +
-        esc([this._areaName(f.area) || "Ohne Raum", f.power ? "misst Leistung" : "", "noch kein Verhalten gewählt"].filter(Boolean).join(" · ")) +
-        '</div></div><button class="sbtn blue" data-devopen="' + esc(f.key) + '">Einrichten</button><button class="sbtn" data-devseen="1">Später</button></div>';
-    }
-    const shown = list.filter((x) => !x.hidden);
-    const hidden = list.filter((x) => x.hidden);
-    const groups = {};
-    const order = [];
-    shown.forEach((x) => {
-      const g = this._devGroup === "behavior" ? (BEHAVIORS.filter((b) => b.key === x.behavior)[0] || BEHAVIORS[0]).label : this._areaName(x.area) || "Ohne Raum";
-      if (!groups[g]) {
-        groups[g] = [];
-        order.push(g);
-      }
-      groups[g].push(x);
-    });
-    if (this._devGroup === "behavior") order.sort((a, b) => BEHAVIORS.map((x) => x.label).indexOf(a) - BEHAVIORS.map((x) => x.label).indexOf(b));
-    else order.sort((a, b) => a.localeCompare(b, "de"));
-    order.forEach((g) => (html += this._sec(g, groups[g].map((x) => this._devRow(x)).join(""))));
-    if (hidden.length) html += this._sec("Ausgeblendet", hidden.map((x) => this._devRow(x)).join(""));
-    html += '<div class="sfoot">Nebenschalter (Kindersicherung, LED, Netzwerkanzeige) erscheinen nie. Verhalten und Ausblenden werden als Label am Gerät in Home Assistant gespeichert und gelten damit für jedes Dashboard.</div>';
-    return html;
-  }
-
-  _deviceDetailHtml(key) {
-    const dev = this._allDevices().filter((x) => x.key === key)[0];
-    if (!dev) return '<div class="sfoot">Gerät nicht gefunden.</div>';
-    const d = this._draft;
-    const cfg = (d.devices || {})[key] || {};
-    const ds = deviceState(dev, this._hass.states, cfg, this._timers[dev.id], Date.now());
-    const areas = (this._reg.areas || []).slice().sort((a, b) => a.name.localeCompare(b.name, "de"));
-    const sb = cfg.standby || {};
-    const sbOn = !!cfg.standby && sb.enabled !== false;
-    const step = (k, label, v) =>
-      '<div class="row"><div class="t">' + label + '</div><span class="val">' + v + ' W</span><span class="stepper"><button data-sbstep="' + k + '|-1" aria-label="' + label + ' weniger">−</button><i></i><button data-sbstep="' + k + '|1" aria-label="' + label + ' mehr">+</button></span></div>';
-    return (
-      '<div class="dhero">' + this._tileIcon(dev.icon, dev.hidden ? "#4a4a50" : "#2f7cf6", "xl") +
-      '<div class="t">' + esc(dev.name) + '</div><div class="d">' + esc([this._areaName(dev.area) || "Ohne Raum", dev.model].filter(Boolean).join(" · ")) + '</div><div class="st' + (ds.on ? " on" : "") + '">' + esc(ds.text) + "</div></div>" +
-      this._sec(
-        "Allgemein",
-        '<div class="row"><div class="t">Name</div><input class="tinput" data-devname="1" value="' + esc(dev.name) + '" aria-label="Name"></div>' +
-          '<div class="row"><div class="t">Raum</div><select class="ent" data-devarea="1" aria-label="Raum"><option value="">– ohne Raum –</option>' +
-          areas.map((a) => '<option value="' + esc(a.area_id) + '"' + (a.area_id === dev.area ? " selected" : "") + ">" + esc(a.name) + "</option>").join("") +
-          "</select></div>" +
-          '<div class="row"><div class="t">Symbol</div><select class="ent" data-devicon="1" aria-label="Symbol">' +
-          DEVICE_ICONS.map((i) => '<option value="' + i[0] + '"' + (i[0] === dev.icon ? " selected" : "") + ">" + i[1] + "</option>").join("") +
-          "</select></div>",
-        dev.device ? "Name und Raum werden direkt in Home Assistant geändert." : ""
-      ) +
-      this._sec(
-        "Verhalten",
-        BEHAVIORS.map(
-          (b) =>
-            '<button class="row link" data-behavior="' + b.key + '"><div><div class="t">' + b.label + '</div><div class="d">' + b.desc + "</div></div>" +
-            (dev.behavior === b.key ? '<span class="chk">' + icon("check") + "</span>" : "") + "</button>"
-        ).join(""),
-        dev.behavior === "schedule" ? "Den Zeitplan stellst du in der Raumansicht ein." : ""
-      ) +
-      (dev.power
-        ? this._sec(
-            "Zustand aus Leistung",
-            this._swRow("Standby-Erkennung", "", sbOn, 'data-sbtoggle="1"') +
-              (sbOn ? step("off", "Aus unter", sb.off != null ? sb.off : 2) + step("standby", "Standby unter", sb.standby != null ? sb.standby : 15) : ""),
-            "Die Kachel zeigt „An“, „Standby“ oder „Aus“ statt nur den Zustand der Steckdose. Standby zählt nicht als laufendes Gerät."
-          )
-        : "") +
-      this._sec(
-        "Anzeige",
-        this._swRow("Auf der Raumkachel", "Laufendes Gerät als Hinweis in der Übersicht", cfg.tile !== false, 'data-devflag="tile"') +
-          (dev.power || dev.energy ? this._swRow("In der Verbraucherliste", "", cfg.energy !== false, 'data-devflag="energy"') : "") +
-          this._swRow("Im Dashboard ausblenden", "Label „Dashboard aus“ in Home Assistant", dev.hidden, 'data-devhide="1"')
-      )
-    );
-  }
-
-  /** Label anlegen, falls es noch fehlt; gibt die Label-ID zurück. */
-  async _ensureLabel(name, id, iconName) {
-    const labels = (this._reg && this._reg.labels) || [];
-    const hit = labels.filter((l) => l.label_id === id || String(l.name).toLowerCase() === name.toLowerCase())[0];
-    if (hit) return hit.label_id;
-    const res = await this._hass.callWS({ type: "config/label_registry/create", name: name, icon: iconName || "mdi:view-dashboard-variant-outline" });
-    labels.push(res);
-    if (this._reg) this._reg.labels = labels;
-    return res.label_id;
-  }
-
-  /** Labels eines Geräts (oder einer Entität ohne Gerät) setzen. */
-  async _setDevLabels(dev, fn) {
-    const reg = this._reg || {};
-    if (dev.device) {
-      const rd = (reg.devices || []).filter((x) => x.id === dev.device)[0];
-      const labels = fn((rd && rd.labels) || []);
-      const res = await this._hass.callWS({ type: "config/device_registry/update", device_id: dev.device, labels: labels });
-      if (rd) rd.labels = (res && res.labels) || labels;
-    } else {
-      const re = (reg.entities || []).filter((x) => x.entity_id === dev.id)[0];
-      const labels = fn((re && re.labels) || []);
-      await this._hass.callWS({ type: "config/entity_registry/update", entity_id: dev.id, labels: labels });
-      if (re) re.labels = labels;
-    }
-  }
-
-  async _setBehavior(dev, key) {
-    try {
-      const ids = behaviorLabels((this._reg || {}).labels);
-      let add = null;
-      const b = BEHAVIORS.filter((x) => x.key === key)[0];
-      if (b && b.labelName) add = await this._ensureLabel(b.labelName, b.labelId);
-      const all = Object.keys(ids).map((k) => ids[k]);
-      await this._setDevLabels(dev, (cur) => cur.filter((l) => all.indexOf(l) < 0).concat(add ? [add] : []));
-      this._toast("Verhalten: " + (b ? b.label : key));
-      this._rebuild();
-      this._renderSettings();
-    } catch (e) {
-      this._toast("Ändern fehlgeschlagen");
-    }
-  }
-
-  async _setHidden(dev, hide) {
-    try {
-      const id = await this._ensureLabel("Dashboard aus", this._settings.hide_label || "dashboard_aus", "mdi:eye-off-outline");
-      await this._setDevLabels(dev, (cur) => (hide ? cur.filter((l) => l !== id).concat([id]) : cur.filter((l) => l !== id)));
-      this._toast(hide ? "Ausgeblendet" : "Wird wieder gezeigt");
-      this._rebuild();
-      this._renderSettings();
-    } catch (e) {
-      this._toast("Ändern fehlgeschlagen");
-    }
-  }
-
-  async _updateDevice(dev, patch) {
-    try {
-      if (dev.device) await this._hass.callWS(Object.assign({ type: "config/device_registry/update", device_id: dev.device }, patch));
-      else if (patch.area_id !== undefined) await this._hass.callWS({ type: "config/entity_registry/update", entity_id: dev.id, area_id: patch.area_id });
-      else if (patch.name_by_user !== undefined) await this._hass.callWS({ type: "config/entity_registry/update", entity_id: dev.id, name: patch.name_by_user });
-      await this._loadRegistries();
-      this._rebuild();
-      this._renderSettings();
-      this._toast("Gespeichert");
-    } catch (e) {
-      this._toast("Ändern fehlgeschlagen");
-    }
-  }
-
-  _renderSettings() {
-    const d = this._draft;
-    const el = this._q(".settings");
-    if (!el || !d) return;
-    const pages = this._pages();
-    const flat = [].concat.apply([], pages).concat([{ key: "about", title: "Über notanotherdash" }]);
-    if (!flat.some((p) => p.key === this._tab)) this._tab = "look";
-    const page = flat.filter((p) => p.key === this._tab)[0];
-    const query = (this._sQuery || "").trim().toLowerCase();
-    const detail = this._tab === "devices" && this._devDetail ? this._allDevices().filter((x) => x.key === this._devDetail)[0] : null;
-    const scroll = el.querySelector(".spbody") ? el.querySelector(".spbody").scrollTop : 0;
-    const keepScroll = this._sKeep === this._tab + "|" + (this._devDetail || "");
-
-    let body;
-    let title = page.title;
-    let back = "";
-    if (query) {
-      title = "Suche";
-      body = flat
-        .filter((p) => p.key !== "about")
-        .map((p) => '<div class="sres" data-respage="' + p.key + '"><div class="sreshd">' + esc(p.title) + "</div>" + this._pageHtml(p.key) + "</div>")
-        .join("") + '<div class="sfoot snone">Keine Treffer</div>';
-    } else if (detail) {
-      title = detail.name;
-      back = "Geräte";
-      body = this._deviceDetailHtml(detail.key);
-    } else {
-      body = this._pageHtml(this._tab);
-    }
-    const side =
-      '<div class="ssb">' +
-      '<div class="ssbtitle">Einstellungen</div>' +
-      '<label class="ssearch">' + icon("search") + '<input type="search" placeholder="Suchen" aria-label="Einstellungen durchsuchen" value="' + esc(this._sQuery || "") + '"></label>' +
-      '<button class="sabout' + (this._tab === "about" && !query ? " on" : "") + '" data-page="about"><span class="sapp">' + icon("home") + '</span><div><div class="t">notanotherdash</div><div class="d">Home Assistant · verbunden</div></div>' + icon("chev") + "</button>" +
-      pages
-        .map(
-          (g) =>
-            '<div class="sgrp">' +
-            g.map((p) => '<button class="sitem' + (p.key === this._tab && !query ? " on" : "") + '" data-page="' + p.key + '">' + this._tileIcon(p.icon, p.color) + "<span>" + esc(p.title) + "</span></button>").join("") +
-            "</div>"
-        )
-        .join("") +
-      "</div>";
-    el.classList.toggle("pane", !!this._sPane);
-    el.innerHTML =
-      side +
-      '<div class="spn">' +
-      '<div class="snb"><span>' +
-      (back
-        ? '<button class="sback" data-devback="1">' + icon("chevl") + esc(back) + "</button>"
-        : '<button class="sback mob" data-paneback="1">' + icon("chevl") + "Einstellungen</button>") +
-      '</span><div class="snbt">' + esc(title) + '</div><button class="done">Fertig</button></div>' +
-      '<div class="spbody">' + body + "</div></div>";
-
-    if (keepScroll) el.querySelector(".spbody").scrollTop = scroll;
-    this._sKeep = this._tab + "|" + (this._devDetail || "");
-    if (query) this._filterSettings(el, query);
-    this._bindSettings(el, d, detail);
-  }
-
-  _filterSettings(el, query) {
-    let any = false;
-    el.querySelectorAll(".sres").forEach((res) => {
-      const pageHit = res.querySelector(".sreshd").textContent.toLowerCase().indexOf(query) >= 0;
-      let visible = 0;
-      res.querySelectorAll(".row").forEach((r) => {
-        const txt = Array.prototype.map.call(r.querySelectorAll(".t,.d,.val"), (x) => x.textContent).join(" ").toLowerCase();
-        const hit = pageHit || txt.indexOf(query) >= 0;
-        r.style.display = hit ? "" : "none";
-        if (hit) visible++;
-      });
-      res.querySelectorAll(".sec").forEach((s) => {
-        const n = Array.prototype.filter.call(s.querySelectorAll(".row"), (r) => r.style.display !== "none").length;
-        s.style.display = n ? "" : "none";
-      });
-      res.querySelectorAll(".seg.wide,.snew,.sres > .sfoot").forEach((x) => (x.style.display = "none"));
-      res.style.display = visible ? "" : "none";
-      if (visible) any = true;
-    });
-    const none = el.querySelector(".snone");
-    if (none) none.style.display = any ? "none" : "";
-  }
-
-  _bindSettings(el, d, detail) {
-    const all = (sel) => Array.prototype.slice.call(el.querySelectorAll(sel));
-    el.querySelector(".done").onclick = () => this._saveSettings();
-    const search = el.querySelector(".ssearch input");
-    search.oninput = () => {
-      this._sQuery = search.value;
-      if (this._sQuery) this._sPane = true;
-      this._renderSettings();
-      const s = el.querySelector(".ssearch input");
-      s.focus();
-      try {
-        s.setSelectionRange(s.value.length, s.value.length);
-      } catch (e) {}
-    };
-    all("[data-page]").forEach((b) => (b.onclick = () => {
-      this._tab = b.getAttribute("data-page");
-      this._devDetail = null;
-      this._sQuery = "";
-      this._sPane = true;
-      this._renderSettings();
-    }));
-    all("[data-paneback]").forEach((b) => (b.onclick = () => {
-      this._sPane = false;
-      this._sQuery = "";
-      this._renderSettings();
-    }));
-    all("[data-devback]").forEach((b) => (b.onclick = () => {
-      this._devDetail = null;
-      this._renderSettings();
-    }));
-    all("[data-devopen]").forEach((b) => (b.onclick = () => {
-      const k = b.getAttribute("data-devopen");
-      d.devices_seen = (d.devices_seen || []).filter((x) => x !== k).concat([k]);
-      this._tab = "devices";
-      this._devDetail = k;
-      this._sQuery = "";
-      this._sPane = true;
-      this._renderSettings();
-    }));
-    all("[data-devseen]").forEach((b) => (b.onclick = () => {
-      const list = this._allDevices().filter((x) => !x.hidden && x.behavior === "normal").map((x) => x.key);
-      d.devices_seen = (d.devices_seen || []).concat(list.filter((k) => (d.devices_seen || []).indexOf(k) < 0));
-      this._renderSettings();
-    }));
-    all("[data-devgroup] button").forEach((b) => (b.onclick = () => {
-      this._devGroup = b.getAttribute("data-val");
-      this._renderSettings();
-    }));
-    all("select[data-key]").forEach((s) => (s.onchange = () => {
-      d[s.getAttribute("data-key")] = s.value || null;
-      if (s.getAttribute("data-key") === "departures_source") this._renderSettings();
-    }));
-    all("[data-num]").forEach((i) => (i.onchange = () => {
-      const v = parseFloat(i.value);
-      d[i.getAttribute("data-num")] = isFinite(v) ? v : null;
-    }));
-    all("[data-date]").forEach((i) => (i.onchange = () => (d[i.getAttribute("data-date")] = i.value || null)));
-    all("[data-seg] button").forEach((b) => (b.onclick = () => {
-      d[b.parentNode.getAttribute("data-seg")] = parseInt(b.getAttribute("data-val"), 10);
-      this._renderSettings();
-    }));
-    all("[data-local] button").forEach((b) => (b.onclick = () => {
-      local(b.parentNode.getAttribute("data-local"), b.getAttribute("data-val"));
-      this._applyLook();
-      this._renderSettings();
-    }));
-    all("[data-tint]").forEach((b) => (b.onclick = () => {
-      d.tint = b.getAttribute("data-tint");
-      this._renderSettings();
-    }));
-    all("input[data-linecolor]").forEach((i) => (i.onchange = () => {
-      d.line_colors = d.line_colors || {};
-      d.line_colors[i.getAttribute("data-linecolor")] = i.value;
-    }));
-    all("select[data-room-map]").forEach((s) => (s.onchange = () => {
-      const m = (d.vacuum_rooms = d.vacuum_rooms || {});
-      if (s.value) m[s.getAttribute("data-room-map")] = s.value;
-      else delete m[s.getAttribute("data-room-map")];
-    }));
-    all("[data-loadrooms]").forEach((b) => (b.onclick = async () => {
-      if (!d.vacuum_entity) {
-        this._toast("Erst den Saugroboter auswählen");
-        return;
-      }
-      b.textContent = "Lädt …";
-      const rooms = await this._views.vacuum.loadRobotRooms(d.vacuum_entity);
-      this._robotRooms = rooms && rooms.length ? rooms : false;
-      this._renderSettings();
-    }));
-    all(".sw[data-flag]").forEach((b) => (b.onclick = () => {
-      const k = b.getAttribute("data-flag");
-      d[k] = d[k] === false;
-      this._renderSettings();
-    }));
-    all(".sw[data-room]").forEach((b) => (b.onclick = () => {
-      const id = b.getAttribute("data-room");
-      const list = (d.hidden_rooms = d.hidden_rooms || []);
-      const i = list.indexOf(id);
-      if (i >= 0) list.splice(i, 1);
-      else list.push(id);
-      this._renderSettings();
-    }));
-    if (!detail) return;
-
-    // Gerät: Registry-Änderungen sofort in HA, Anzeige-Optionen mit „Fertig“.
-    const cfg = () => {
-      d.devices = d.devices || {};
-      return (d.devices[detail.key] = d.devices[detail.key] || {});
-    };
-    all("[data-devname]").forEach((i) => (i.onchange = () => {
-      const v = i.value.trim();
-      if (v && v !== detail.name) this._updateDevice(detail, { name_by_user: v });
-    }));
-    all("[data-devarea]").forEach((s) => (s.onchange = () => this._updateDevice(detail, { area_id: s.value || null })));
-    all("[data-devicon]").forEach((s) => (s.onchange = () => {
-      cfg().icon = s.value;
-      this._renderSettings();
-    }));
-    all("[data-behavior]").forEach((b) => (b.onclick = () => {
-      const k = b.getAttribute("data-behavior");
-      if (k !== detail.behavior) this._setBehavior(detail, k);
-    }));
-    all("[data-sbtoggle]").forEach((b) => (b.onclick = () => {
-      const c = cfg();
-      const on = !(c.standby && c.standby.enabled !== false);
-      c.standby = Object.assign({ off: 2, standby: 15 }, c.standby || {}, { enabled: on });
-      this._renderSettings();
-    }));
-    all("[data-sbstep]").forEach((b) => (b.onclick = () => {
-      const v = b.getAttribute("data-sbstep").split("|");
-      const c = cfg();
-      c.standby = Object.assign({ off: 2, standby: 15, enabled: true }, c.standby || {});
-      const cur = c.standby[v[0]];
-      const stepW = cur >= 20 ? 5 : 1;
-      c.standby[v[0]] = Math.max(0, cur + parseInt(v[1], 10) * stepW);
-      if (c.standby.off > c.standby.standby) c.standby.standby = c.standby.off;
-      this._renderSettings();
-    }));
-    all(".sw[data-devflag]").forEach((b) => (b.onclick = () => {
-      const k = b.getAttribute("data-devflag");
-      const c = cfg();
-      c[k] = c[k] === false;
-      this._renderSettings();
-    }));
-    all(".sw[data-devhide]").forEach((b) => (b.onclick = () => this._setHidden(detail, !detail.hidden)));
-  }
-
   /** Quelle der Abfahrten: ganze Haltestelle (Gerät) oder einzelner Sensor. */
   _depSource() {
     const st = this._settings || {};
@@ -1622,73 +1006,8 @@ class NotAnotherDashPanel extends HTMLElement {
     const bg = own || lineColor(d.transport);
     return "background:" + bg + ";color:" + textOn(bg);
   }
-
-  _depRow() {
-    const d = this._draft;
-    const cur = d.departures_source || (d.departures_entity ? "entity:" + d.departures_entity : "");
-    const states = this._hass.states;
-    const reg = this._reg || {};
-    const devs = {};
-    (reg.entities || []).forEach((e) => {
-      if (e.device_id && hasDepartures(states[e.entity_id])) devs[e.device_id] = (devs[e.device_id] || 0) + 1;
-    });
-    const devOpts = (reg.devices || [])
-      .filter((x) => devs[x.id])
-      .map((x) => '<option value="device:' + esc(x.id) + '"' + (cur === "device:" + x.id ? " selected" : "") + ">" + esc(x.name_by_user || x.name) + " (" + devs[x.id] + " Linien)</option>")
-      .join("");
-    const entOpts = Object.keys(states)
-      .filter((id) => domainOf(id) === "sensor" && hasDepartures(states[id]))
-      .sort()
-      .map((id) => '<option value="entity:' + esc(id) + '"' + (cur === "entity:" + id ? " selected" : "") + ">" + esc(states[id].attributes.friendly_name || id) + "</option>")
-      .join("");
-    return (
-      '<div class="row"><div><div class="t">Abfahrten</div><div class="d">Ganze Haltestelle (alle Linien) oder einzelne Linie</div></div>' +
-      '<select class="ent" data-key="departures_source" aria-label="Abfahrten"><option value="">– keine –</option>' +
-      (devOpts ? '<optgroup label="Haltestellen">' + devOpts + "</optgroup>" : "") +
-      (entOpts ? '<optgroup label="Einzelne Linien">' + entOpts + "</optgroup>" : "") +
-      "</select></div>" +
-      this._lineColorRows()
-    );
-  }
-
-  _lineColorRows() {
-    const d = this._draft;
-    const saved = this._settings;
-    this._settings = d;
-    const src = this._depSource();
-    this._settings = saved;
-    const lines = [];
-    src.ids.forEach((id) => {
-      const so = this._hass.states[id];
-      const n = so && so.attributes.line_name;
-      if (n && lines.indexOf(n) < 0) lines.push(n);
-    });
-    if (!lines.length) return "";
-    const colors = d.line_colors || {};
-    return (
-      '<div class="row"><div><div class="t">Linienfarben</div><div class="d">Farbe je Linie für die Abfahrten</div></div><div class="lcolors">' +
-      lines
-        .sort((a, b) => a.localeCompare(b, "de", { numeric: true }))
-        .map((n) => '<label class="lcol"><span>' + esc(n) + '</span><input type="color" value="' + esc(colors[n] || "#f2a65a") + '" data-linecolor="' + esc(n) + '"></label>')
-        .join("") +
-      "</div></div>"
-    );
-  }
-
-  _numRow(key, title, desc, ph) {
-    const v = this._draft[key];
-    return (
-      '<div class="row"><div><div class="t">' + esc(title) + '</div><div class="d">' + esc(desc) + "</div></div>" +
-      '<input type="number" step="0.1" min="0" class="dinput" data-num="' + key + '" aria-label="' + esc(title) + '" value="' + esc(v != null ? v : "") + '" placeholder="' + esc(ph) + '"></div>'
-    );
-  }
-
-  _entRow(key, title, desc, filter) {
-    return (
-      '<div class="row"><div><div class="t">' + esc(title) + '</div><div class="d">' + esc(desc) + "</div></div>" +
-      '<select class="ent" data-key="' + key + '" aria-label="' + esc(title) + '">' + this._entityOptions(filter, this._draft[key]) + "</select></div>"
-    );
-  }
 }
+
+installSettings(NotAnotherDashPanel);
 
 if (!customElements.get("notanotherdash-panel")) customElements.define("notanotherdash-panel", NotAnotherDashPanel);

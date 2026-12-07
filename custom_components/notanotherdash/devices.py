@@ -1,20 +1,25 @@
-"""Timer und Zeitpläne für Schaltsteckdosen und Ventile.
+"""Timer, Zeitpläne und Neustarts für Schaltsteckdosen und Ventile.
 
-Läuft in der Integration, damit ein Gerät auch dann ausgeht, wenn kein Dashboard offen ist.
+Läuft in der Integration, damit ein Gerät auch dann schaltet, wenn kein Dashboard offen ist.
 
 - Timer: ``set(entity_id, minutes)`` schaltet ein und nach Ablauf aus. Wird das Gerät vorher
   von Hand ausgeschaltet, verfällt der Timer. Die Timer überstehen einen Neustart von HA.
 - Zeitplan: in den Einstellungen unter ``devices[<device_id>].plan`` als
-  ``{"entity_id", "on": "HH:MM", "hours": n, "active": bool}``. Geschaltet wird nur an den
-  Grenzen (Ein-Uhrzeit, Ein-Uhrzeit + Stunden), wie bei einer Automation mit Zeit-Auslöser.
+  ``{"entity_id", "on": "HH:MM", "hours": n, "active": bool}``. Geschaltet wird an den Grenzen
+  (Ein-Uhrzeit, Ein-Uhrzeit + Stunden). Verpasste Grenzen werden nachgeholt: beim Start von HA,
+  nach einer Änderung des Plans und sobald ein nicht erreichbares Gerät wieder da ist.
+  Dazwischen bleibt Schalten von Hand unangetastet.
+- Neustart: aus, warten, wieder an. Ein unterbrochener Neustart wird beim Start von HA beendet.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -22,49 +27,33 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
 )
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import SIGNAL_TIMERS_UPDATED, STORAGE_VERSION, TIMER_STORAGE_KEY
-from .schedule import parse_time
+from .plan import plan_edges, plan_target, plan_window  # noqa: F401 – plan_edges auch für Tests
 
 _LOGGER = logging.getLogger(__name__)
 
 MAX_MINUTES = 24 * 60
-
-
-def plan_edges(plan: dict, now: datetime) -> str | None:
-    """"on" oder "off", wenn ``now`` (auf die Minute) genau auf einer Grenze des Plans liegt."""
-    if not isinstance(plan, dict) or plan.get("active") is False:
-        return None
-    start = parse_time(plan.get("on"))
-    try:
-        hours = float(plan.get("hours"))
-    except (TypeError, ValueError):
-        return None
-    if start is None or not 0 < hours < 24:
-        return None
-    on_min = start[0] * 60 + start[1]
-    off_min = int(round(on_min + hours * 60)) % (24 * 60)
-    cur = now.hour * 60 + now.minute
-    if cur == on_min:
-        return "on"
-    if cur == off_min:
-        return "off"
-    return None
+ON_STATES = ("on", "open", "opening")
 
 
 class DeviceTimers:
-    """Timer (einmalig) und Zeitpläne (täglich) für Schalter."""
+    """Timer (einmalig), Zeitpläne (täglich) und Neustarts für Schalter."""
 
     def __init__(self, hass: HomeAssistant, settings) -> None:
         self.hass = hass
         self.settings = settings  # SettingsStore
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, TIMER_STORAGE_KEY)
         self.timers: dict[str, dict[str, Any]] = {}  # entity_id -> {"end": iso, "minutes": n}
+        self.restarts: set[str] = set()  # Geräte, die gerade für einen Neustart aus sind
         self._handles: dict[str, Any] = {}
         self._unsubs: list = []
         self._state_unsub = None
+        self._pending: dict[str, str] = {}  # entity_id -> "on"/"off": Grenze verpasst, Gerät war nicht erreichbar
+        self._plans: dict[str, Any] = {}  # letzter Stand der Pläne, um Änderungen zu erkennen
 
     async def async_start(self) -> None:
         data = await self._store.async_load() or {}
@@ -79,8 +68,13 @@ class DeviceTimers:
                 continue
             self.timers[eid] = t
             self._arm(eid, end)
+        # Neustart, der durch einen HA-Neustart unterbrochen wurde: wieder einschalten.
+        for eid in data.get("restarts") or []:
+            self._pending[eid] = "on"
+        self._plans = self._current_plans()
         self._watch_states()
         self._unsubs.append(async_track_time_change(self.hass, self._tick, second=0))
+        self._unsubs.append(async_at_started(self.hass, self._started))
         await self._save()
 
     @callback
@@ -96,7 +90,7 @@ class DeviceTimers:
             self._state_unsub = None
 
     def state(self) -> dict[str, Any]:
-        return {"timers": self.timers}
+        return {"timers": self.timers, "restarts": sorted(self.restarts)}
 
     async def async_set(self, entity_id: str, minutes: int) -> None:
         minutes = max(1, min(MAX_MINUTES, int(minutes)))
@@ -116,7 +110,70 @@ class DeviceTimers:
         if turn_off:
             await self._turn("off", entity_id)
 
+    async def async_restart(self, entity_id: str, seconds: int) -> None:
+        """Aus, ``seconds`` warten, wieder an. Läuft im Hintergrund weiter."""
+        if entity_id in self.restarts:
+            return
+        self._cancel_handle(entity_id)
+        self.timers.pop(entity_id, None)
+        self.restarts.add(entity_id)
+        await self._save()
+
+        async def run() -> None:
+            try:
+                await self._turn("off", entity_id)
+                await asyncio.sleep(max(1, min(300, int(seconds))))
+                await self._turn("on", entity_id)
+            finally:
+                self.restarts.discard(entity_id)
+                await self._save()
+
+        self.hass.async_create_background_task(run(), f"notanotherdash restart {entity_id}")
+
+    @callback
+    def settings_changed(self) -> None:
+        """Geänderte oder neue Zeitpläne gleich auf ihren Soll-Zustand bringen."""
+        plans = self._current_plans()
+        for key, plan in plans.items():
+            if plan != self._plans.get(key):
+                self._enforce(plan)
+        self._plans = plans
+
     # ---------- intern ----------
+
+    def _current_plans(self) -> dict[str, Any]:
+        devices = (self.settings.data or {}).get("devices") or {}
+        return {key: dict(cfg["plan"]) for key, cfg in devices.items() if isinstance(cfg, dict) and isinstance(cfg.get("plan"), dict)}
+
+    @callback
+    def _started(self, _hass: HomeAssistant) -> None:
+        """HA ist hochgefahren: Pläne nachziehen, die während der Auszeit eine Grenze hatten."""
+        for plan in self._current_plans().values():
+            self._enforce(plan)
+        self._retry_pending()
+
+    @callback
+    def _enforce(self, plan: dict) -> None:
+        eid = plan.get("entity_id")
+        target = plan_target(plan, dt_util.now())
+        if eid and target:
+            self._apply(eid, target)
+
+    @callback
+    def _apply(self, entity_id: str, action: str) -> None:
+        """Schalten, falls nötig. Ist das Gerät nicht erreichbar, später nachholen."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            self._pending[entity_id] = action
+            return
+        self._pending.pop(entity_id, None)
+        if (state.state in ON_STATES) != (action == "on"):
+            self.hass.async_create_task(self._turn(action, entity_id))
+
+    @callback
+    def _retry_pending(self) -> None:
+        for eid, action in list(self._pending.items()):
+            self._apply(eid, action)
 
     def _arm(self, entity_id: str, end: datetime) -> None:
         @callback
@@ -158,13 +215,12 @@ class DeviceTimers:
 
     @callback
     def _tick(self, now: datetime) -> None:
-        devices = (self.settings.data or {}).get("devices") or {}
         local = dt_util.as_local(now)
-        for cfg in devices.values():
-            plan = (cfg or {}).get("plan")
-            edge = plan_edges(plan, local) if plan else None
+        for plan in self._current_plans().values():
+            edge = plan_edges(plan, local)
             if edge and plan.get("entity_id"):
-                self.hass.async_create_task(self._turn(edge, plan["entity_id"]))
+                self._apply(plan["entity_id"], edge)
+        self._retry_pending()
 
     async def _turn(self, action: str, entity_id: str) -> None:
         domain = entity_id.split(".", 1)[0]
@@ -177,5 +233,5 @@ class DeviceTimers:
             _LOGGER.exception("Schalten fehlgeschlagen (%s %s)", entity_id, action)
 
     async def _save(self) -> None:
-        await self._store.async_save({"timers": self.timers})
+        await self._store.async_save({"timers": self.timers, "restarts": sorted(self.restarts)})
         async_dispatcher_send(self.hass, SIGNAL_TIMERS_UPDATED)

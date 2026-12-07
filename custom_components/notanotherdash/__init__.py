@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import ConfigType
 from .config_flow import OPT_ADMIN_ONLY
 from .schedule import VacuumScheduler
 from .devices import DeviceTimers
+from .plan import merge_settings
 from .const import (
     DOMAIN,
     PANEL_URL,
@@ -71,6 +72,8 @@ class SettingsStore:
         await self._store.async_save(data)
         if self.scheduler:
             self.scheduler.settings_changed()
+        if self.timers:
+            self.timers.settings_changed()
         async_dispatcher_send(self.hass, SIGNAL_SETTINGS_UPDATED, self.revision)
 
 
@@ -78,6 +81,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Websocket-Befehle einmalig registrieren."""
     websocket_api.async_register_command(hass, ws_settings_get)
     websocket_api.async_register_command(hass, ws_settings_save)
+    websocket_api.async_register_command(hass, ws_settings_patch)
+    websocket_api.async_register_command(hass, ws_device_restart)
     websocket_api.async_register_command(hass, ws_settings_subscribe)
     websocket_api.async_register_command(hass, ws_schedule_state)
     websocket_api.async_register_command(hass, ws_timers_subscribe)
@@ -267,4 +272,36 @@ async def ws_timer_cancel(hass: HomeAssistant, connection: websocket_api.ActiveC
         connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
         return
     await store.timers.async_cancel(msg["entity_id"], msg["turn_off"])
+    connection.send_result(msg["id"], store.timers.state())
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "notanotherdash/settings/patch", vol.Required("patch"): dict}
+)
+@websocket_api.async_response
+async def ws_settings_patch(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Nur geänderte Felder speichern, damit sich zwei Dashboards nicht gegenseitig überschreiben."""
+    store = _store(hass)
+    if store is None:
+        connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
+        return
+    await store.async_save(merge_settings(store.data, msg["patch"]))
+    connection.send_result(msg["id"], {"revision": store.revision})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "notanotherdash/device/restart",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("seconds", default=10): vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
+    }
+)
+@websocket_api.async_response
+async def ws_device_restart(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Gerät aus, kurz warten, wieder an (z. B. Router). Läuft in HA weiter, auch wenn das Dashboard die Verbindung verliert."""
+    store = _store(hass)
+    if store is None or store.timers is None:
+        connection.send_error(msg["id"], "not_loaded", "Not Another Dash ist nicht eingerichtet")
+        return
+    await store.timers.async_restart(msg["entity_id"], msg["seconds"])
     connection.send_result(msg["id"], store.timers.state())

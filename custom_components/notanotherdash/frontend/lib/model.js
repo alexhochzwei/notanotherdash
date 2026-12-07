@@ -130,6 +130,37 @@ function num(v) {
 }
 
 /** Zusammenfassung eines Raums aus den aktuellen Zuständen. */
+// Letzte echte Bewegung je Sensor (Ende des letzten „an“), gefüllt aus dem Verlauf und aus live gesehenen Wechseln.
+const motion = { loaded: false, at: {} };
+
+/** Verlauf übernehmen: {entity_id: ms}. Ohne Eintrag gilt „keine Bewegung bekannt“. */
+export function setMotionHistory(map) {
+  motion.loaded = !!map;
+  motion.at = map || {};
+}
+
+/** Ein Sensor ist gerade von „an“ auf „aus“ gegangen. */
+export function noteMotionEnd(id, ms) {
+  motion.at[id] = ms;
+}
+
+/** Aus history/history_during_period: je Sensor das Ende des letzten „an“ (läuft es noch: now). */
+export function motionFromHistory(hist, now) {
+  const out = {};
+  Object.keys(hist || {}).forEach((id) => {
+    const rows = hist[id] || [];
+    const at = (r) => (r.lu != null ? r.lu * 1000 : r.lc != null ? r.lc * 1000 : Date.parse(r.last_updated || r.last_changed));
+    const state = (r) => (r.s !== undefined ? r.s : r.state);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (state(rows[i]) === "on") {
+        out[id] = i + 1 < rows.length ? at(rows[i + 1]) : now;
+        break;
+      }
+    }
+  });
+  return out;
+}
+
 export function roomSummary(room, states, now) {
   const st = (id) => states[id];
   let temp = room.tempSensor && st(room.tempSensor) ? num(st(room.tempSensor).state) : null;
@@ -175,7 +206,8 @@ export function roomSummary(room, states, now) {
   const pres = room.presence.map(st).filter(Boolean);
   if (pres.some((s) => s.state === "on")) presence = "Jetzt";
   else if (pres.length) {
-    const last = Math.max.apply(null, pres.map((s) => Date.parse(s.last_changed) || 0));
+    // Nach einem HA-Neustart springt last_changed auf den Neustart; deshalb zählt die letzte echte Bewegung aus dem Verlauf.
+    const last = Math.max.apply(null, pres.map((s) => (motion.loaded ? motion.at[s.entity_id] || 0 : Date.parse(s.last_changed) || 0)));
     if (last) presence = ago(now - last);
   }
 
@@ -771,8 +803,48 @@ export function openWindows(model, states) {
  * Nicht erreichbar: Lichter, Rollläden, Thermostate, Fenster und Geräte der Räume mit Zustand „unavailable“.
  * Ergebnis: { battery: [{id, name, room, pct}], offline: [{id, name, room}] }
  */
-export function healthIssues(reg, states, settings, model) {
+/** Ab wie vielen Stunden Dauerbetrieb ein Gerät als Hinweis erscheint (0 = nie). Heizlüfter standardmäßig nach 2 h. */
+export function warnHours(dev, cfg) {
+  const v = cfg && cfg.warn_hours;
+  if (v != null) return num(v) || 0;
+  return dev.icon === "heater" ? 2 : 0;
+}
+
+/** Ob die Detailansicht „Neu starten“ anbietet (aus, kurz warten, an). Router standardmäßig ja. */
+export function restartOffered(dev, cfg) {
+  if (cfg && cfg.restart != null) return !!cfg.restart;
+  return dev.icon === "router";
+}
+
+/** Betrag in Euro, z. B. „1,82 €“. */
+export function fmtEuro(v) {
+  return fmtNum(v, 2) + " €";
+}
+
+/**
+ * Einstellungen mit einer Änderung zusammenführen (wie merge_settings in plan.py):
+ * null löscht ein Feld, unter "devices" wird je Gerät ersetzt.
+ */
+export function mergeSettings(data, patch) {
+  const out = Object.assign({}, data || {});
+  Object.keys(patch || {}).forEach((key) => {
+    const value = patch[key];
+    if (key === "devices" && value && typeof value === "object") {
+      const devices = Object.assign({}, out.devices || {});
+      Object.keys(value).forEach((dev) => {
+        if (value[dev] == null) delete devices[dev];
+        else devices[dev] = value[dev];
+      });
+      out.devices = devices;
+    } else if (value == null) delete out[key];
+    else out[key] = value;
+  });
+  return out;
+}
+
+export function healthIssues(reg, states, settings, model, opts) {
   settings = settings || {};
+  opts = opts || {};
   const hideLabel = settings.hide_label || DEFAULT_HIDE_LABEL;
   const rooms = (model && model.rooms) || {};
   const devs = {};
@@ -814,5 +886,23 @@ export function healthIssues(reg, states, settings, model) {
     });
   });
   offline.sort((a, b) => a.room.name.localeCompare(b.room.name, "de") || a.name.localeCompare(b.name, "de"));
-  return { battery: battery, offline: offline };
+
+  // Dauerläufer: Gerät ist länger an als eingestellt und hat keinen laufenden Timer.
+  const now = opts.now || Date.now();
+  const timers = opts.timers || {};
+  const long = [];
+  const devices = (model && model.devices) || {};
+  Object.keys(devices).forEach((id) => {
+    const dev = devices[id];
+    const cfg = (settings.devices || {})[dev.key];
+    const limit = warnHours(dev, cfg);
+    const room = rooms[dev.area];
+    if (!limit || !room || timers[id]) return;
+    const ds = deviceState(dev, states, cfg);
+    if (!ds.active) return;
+    const since = Date.parse(states[id].last_changed);
+    if (since && now - since >= limit * 3600000) long.push({ id: id, name: shortName(dev.name, room.name), room: room, hours: (now - since) / 3600000 });
+  });
+  long.sort((a, b) => b.hours - a.hours);
+  return { battery: battery, offline: offline, long: long };
 }

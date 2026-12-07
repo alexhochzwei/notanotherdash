@@ -1,0 +1,12 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>notanotherdash – Entwicklung</title><link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;background:#000}</style></head><body>
+<script src="mock.js"></script>
+<script type="module">
+import "../custom_components/notanotherdash/frontend/notanotherdash.js";
+const el = document.createElement("notanotherdash-panel");
+el.style.height = "100vh";
+document.body.appendChild(el);
+el.panel = { config: { version: "dev" } };
+el.hass = window.__hass;
+window.__panel = el;
+</script></body></html>

@@ -567,6 +567,13 @@ button.chip:active{background:rgba(255,255,255,.12)}
 .restclock{font-size:132px;font-weight:200;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .restdate{font-size:20px;margin-top:12px}
 
+.crow > span small{display:block;font-size:11.5px;color:var(--ink3)}
+.dstats small{display:block;font-size:12px}
+.ssearch.pk{margin:0 0 -8px}
+.settings button.row .val{min-width:0;max-width:52%;overflow:hidden;text-overflow:ellipsis}
+.settings button.row > div{min-width:0}
+.settings .row .seg{flex:none}
+
 /* ---------- Handy (schmaler als 600 px): eine Spalte, Leiste unten über die ganze Breite ---------- */
 @media (max-width: 600px){
 /* Sichere Bereiche (Statusleiste, Dynamic Island, Home-Balken); HA setzt viewport-fit=cover. */
