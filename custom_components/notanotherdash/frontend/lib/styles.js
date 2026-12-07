@@ -1,5 +1,6 @@
 // Gestaltung nach dem abgestimmten Mockup. Ziel: Safari 15 (iPad Air 2) – kein @container, kein :has().
 export const TINTS = { plum: "#5a2f3c", blue: "#2f3f5a", green: "#3c4a35", amber: "#4a3a28" };
+export const TINT_NAMES = { plum: "Pflaume", blue: "Blau", green: "Grün", amber: "Bernstein" };
 
 export const CSS = `
 :host{display:block;height:100%;
@@ -540,6 +541,32 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .sreshd{font-size:20px;font-weight:600;padding:0 4px}
 .sres .shdr{display:none}
 
+/* ---------- Hinweise, Fenster, Verbindung, Ruhemodus ---------- */
+.chips{flex-wrap:wrap;justify-content:flex-end}
+.chip{white-space:nowrap;gap:6px;padding:0 12px 0 10px}
+.chip.warn{padding-right:11px}
+.seg button{white-space:nowrap}
+button.chip:active{background:rgba(255,255,255,.12)}
+.chip.warn{background:rgba(120,170,255,.16);border-color:rgba(120,170,255,.3);color:var(--alert);font-variant-numeric:tabular-nums}
+.chip.warn small{color:inherit}
+.infosheet{left:50%;right:auto;top:50%;bottom:auto;width:520px;max-width:calc(100% - 48px);max-height:calc(100% - 44px);transform:translate(-50%,-50%)}
+.infosheet .edbody{display:flex;flex-direction:column;gap:10px}
+.infosheet .row{width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.07);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.infosheet .row:last-child{border-bottom:0}
+.infosheet .row > .ic{color:var(--ink3)}
+.ilbl{font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);padding:6px 4px 0}
+.ival{margin-left:auto;font-size:14px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ival.low{color:var(--alert)}
+.offline{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:8px;padding:9px 16px;border-radius:16px;background:#5a2a2a;color:#ffd9d2;font-size:14px;font-weight:500;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.isoffline .offline{display:flex}
+.isoffline .toast{bottom:146px}
+.lite .offline{box-shadow:none}
+.rest{position:absolute;inset:0;z-index:9;display:none;background:#000;color:rgba(245,238,233,.5);cursor:pointer;-webkit-user-select:none;user-select:none}
+.resting .rest{display:block}
+.restbox{position:absolute;left:50%;top:50%;text-align:center;transform:translate(-50%,-50%)}
+.restclock{font-size:132px;font-weight:200;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.restdate{font-size:20px;margin-top:12px}
+
 /* ---------- Handy (schmaler als 600 px): eine Spalte, Leiste unten über die ganze Breite ---------- */
 @media (max-width: 600px){
 /* Sichere Bereiche (Statusleiste, Dynamic Island, Home-Balken); HA setzt viewport-fit=cover. */
@@ -648,5 +675,11 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .snew{flex-wrap:wrap}
 .dstats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.chips{flex-wrap:nowrap;justify-content:flex-start}
+.infosheet{width:auto;max-width:none;max-height:none;transform:none}
+.offline{bottom:calc(var(--dockb) + 78px)}
+.isoffline .toast{bottom:calc(var(--dockb) + 128px)}
+.restclock{font-size:84px}
+.restdate{font-size:17px}
 }
 `;

@@ -1,6 +1,8 @@
 // Rechenlogik fürs Energie-Panel, ohne DOM (testbar in Node).
 // Gas-Prognose über Heizgradtage: Verbrauch pro Tag = Grundlast + k × max(0, Basis − Tagesmittel außen).
 
+import { localMidnight, statStart as startMs } from "./util.js";
+
 export const HDD_BASE = 15;
 
 export function hdd(mean, base) {
@@ -10,10 +12,6 @@ export function hdd(mean, base) {
 function dayKey(ms) {
   const d = new Date(ms);
   return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-}
-
-function startMs(row) {
-  return typeof row.start === "number" ? row.start : Date.parse(row.start);
 }
 
 /**
@@ -212,13 +210,6 @@ export function barPath(x, y, w, baseY) {
 // ---------- Stundenwerte und Tagesprognose ----------
 
 const HOUR = 3600000;
-
-function localMidnight(ms, offsetDays) {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + (offsetDays || 0));
-  return d.getTime();
-}
 
 /** Stundenwerte (change) nach Startzeit. */
 export function hourMap(stats) {

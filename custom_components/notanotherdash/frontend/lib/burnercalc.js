@@ -2,6 +2,10 @@
 // Grundlage: ein binary_sensor „Brenner an“ (Rohdaten des Recorders), optional Tageshelfer für Starts
 // und Laufzeit (Langzeitstatistik), der Gaszähler und optionale Temperaturfühler (5-Minuten-Statistik).
 
+import { localMidnight, statStart as startMs } from "./util.js";
+
+export { localMidnight };
+
 const MIN = 60000;
 const HOUR = 3600000;
 
@@ -9,17 +13,6 @@ const HOUR = 3600000;
 export const CONDENSING_DEFAULT = 55;
 /** Warmwasser: die Speicherladeleitung wird während des Laufs um mindestens so viel wärmer. */
 export const DHW_RISE_K = 10;
-
-export function localMidnight(ms, offsetDays) {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + (offsetDays || 0));
-  return d.getTime();
-}
-
-function startMs(row) {
-  return typeof row.start === "number" ? row.start : Date.parse(row.start);
-}
 
 /** Zeitpunkt einer Zeile aus history/history_during_period (minimal_response: lu in Sekunden). */
 export function rowTime(row) {

@@ -5,6 +5,8 @@
 //  - Raumtemperatur und -feuchte kommen aus der Bereichseinstellung in HA; sonst aus dem Thermostat des Raums.
 // Reine Funktionen ohne DOM, damit sie sich in Node testen lassen.
 
+import { pad } from "./util.js";
+
 export const DEFAULT_HIDE_LABEL = "dashboard_aus";
 
 const WINDOW_CLASSES = ["window", "opening"];
@@ -240,7 +242,6 @@ export function conditionText(c) {
   return CONDITIONS[c] || "";
 }
 
-/** Nächste Termine aus Kalenderereignissen: Titel plus „Heute“, „Morgen“ oder Wochentag. */
 /** Piktogramm zur Abfallart (nach dem Titel des Kalendereintrags). */
 export function wasteIcon(title) {
   const t = String(title || "").toLowerCase();
@@ -251,6 +252,7 @@ export function wasteIcon(title) {
   return "bin";
 }
 
+/** Nächste Termine aus Kalenderereignissen: Titel plus „Heute“, „Morgen“ oder Wochentag. */
 export function wasteItems(events, now, max) {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
@@ -351,16 +353,16 @@ export function coverText(g) {
   return g.pos >= 100 ? "Offen" : g.pos <= 0 ? "Zu" : g.pos + " % offen";
 }
 
-const PRESETS = { comfort: "Komfort", eco: "Eco", frost: "Frostschutz", away: "Abwesend", home: "Zuhause", boost: "Boost", sleep: "Schlafen", activity: "Aktiv", none: "Manuell" };
-const HVAC = { auto: "Auto", heat: "Heizen", cool: "Kühlen", heat_cool: "Auto", off: "Aus", dry: "Trocknen", fan_only: "Lüften" };
+export const PRESET_LABEL = { comfort: "Komfort", eco: "Eco", frost: "Frostschutz", away: "Abwesend", home: "Zuhause", boost: "Boost", sleep: "Schlafen", activity: "Aktiv", none: "Manuell" };
+export const HVAC_LABEL = { auto: "Auto", heat: "Heizen", cool: "Kühlen", heat_cool: "Auto", off: "Aus", dry: "Trocknen", fan_only: "Lüften" };
 
 /** Modus-Chips der Heizung: Presets, wenn das Thermostat welche hat, sonst Betriebsarten. */
 export function climateModes(s) {
   const a = (s && s.attributes) || {};
   if (Array.isArray(a.preset_modes) && a.preset_modes.length) {
-    return a.preset_modes.slice(0, 5).map((m) => ({ kind: "preset", value: m, label: PRESETS[m] || m, on: a.preset_mode === m }));
+    return a.preset_modes.slice(0, 5).map((m) => ({ kind: "preset", value: m, label: PRESET_LABEL[m] || m, on: a.preset_mode === m }));
   }
-  return (a.hvac_modes || []).filter((m) => HVAC[m]).slice(0, 4).map((m) => ({ kind: "hvac", value: m, label: HVAC[m], on: s.state === m }));
+  return (a.hvac_modes || []).filter((m) => HVAC_LABEL[m]).slice(0, 4).map((m) => ({ kind: "hvac", value: m, label: HVAC_LABEL[m], on: s.state === m }));
 }
 
 export function climateRange(s) {
@@ -540,7 +542,7 @@ export function fmtWhen(d, now) {
   const day0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   const dd = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((dd - day0) / 86400000);
-  const hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
   if (diff === 0) return "heute " + hm;
   if (diff === 1) return "morgen " + hm;
   if (diff > 1 && diff < 7) return WD[d.getDay()] + " " + hm;
@@ -732,6 +734,85 @@ export function planWindow(plan) {
   if (!m || hours == null || hours <= 0 || hours >= 24) return null;
   const on = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
   const off = (on + Math.round(hours * 60)) % 1440;
-  const hm = (x) => ("0" + Math.floor(x / 60)).slice(-2) + ":" + ("0" + (x % 60)).slice(-2);
+  const hm = (x) => pad(Math.floor(x / 60)) + ":" + pad(x % 60);
   return { on: on, off: off, hours: hours, onText: hm(on), offText: hm(off) };
+}
+
+// ---------- Fenster, Batterien, Erreichbarkeit ----------
+
+export const BATTERY_LOW = 20; // Prozent, ab hier gilt eine Batterie als schwach
+
+/**
+ * Offene Fenster je Raum, am längsten offene zuerst.
+ * Ergebnis: [{room, heating, items: [{id, name, since}]}]; heating = im Raum wird gerade geheizt.
+ */
+export function openWindows(model, states) {
+  const out = [];
+  ((model && model.floors) || []).forEach((f) =>
+    f.rooms.forEach((room) => {
+      const items = room.windows
+        .map((id) => states[id])
+        .filter((s) => s && s.state === "on")
+        .map((s) => ({ id: s.entity_id, name: shortName(s.attributes.friendly_name || s.entity_id, room.name), since: Date.parse(s.last_changed) || null }))
+        .sort((a, b) => (a.since || 0) - (b.since || 0));
+      if (!items.length) return;
+      const heating = room.climates.some((id) => states[id] && states[id].attributes && states[id].attributes.hvac_action === "heating");
+      out.push({ room: room, heating: heating, items: items });
+    })
+  );
+  return out;
+}
+
+/**
+ * Hinweise für die Übersicht: schwache Batterien und nicht erreichbare Geräte.
+ * Feste Regeln: Batterien zählen nur an Geräten, die einem sichtbaren Raum zugeordnet sind
+ * (Telefone und Tablets ohne Raum bleiben außen vor); je Gerät ein Eintrag. Schwach heißt
+ * Sensor (Geräteklasse battery, %) bis BATTERY_LOW oder binary_sensor (battery) an.
+ * Nicht erreichbar: Lichter, Rollläden, Thermostate, Fenster und Geräte der Räume mit Zustand „unavailable“.
+ * Ergebnis: { battery: [{id, name, room, pct}], offline: [{id, name, room}] }
+ */
+export function healthIssues(reg, states, settings, model) {
+  settings = settings || {};
+  const hideLabel = settings.hide_label || DEFAULT_HIDE_LABEL;
+  const rooms = (model && model.rooms) || {};
+  const devs = {};
+  (reg.devices || []).forEach((d) => (devs[d.id] = d));
+  const hidden = (labels) => (labels || []).indexOf(hideLabel) >= 0;
+  const byKey = {};
+  (reg.entities || []).forEach((e) => {
+    if (e.disabled_by || e.hidden_by || hidden(e.labels)) return;
+    const domain = domainOf(e.entity_id);
+    if (domain !== "sensor" && domain !== "binary_sensor") return;
+    const so = states[e.entity_id];
+    if (!so || so.state === "unavailable" || so.state === "unknown") return;
+    const cls = e.device_class || e.original_device_class || (so.attributes && so.attributes.device_class) || null;
+    if (cls !== "battery") return;
+    const d = e.device_id ? devs[e.device_id] : null;
+    if (d && (d.disabled_by || hidden(d.labels))) return;
+    const room = rooms[e.area_id || (d ? d.area_id : null)];
+    if (!room) return;
+    let pct = null;
+    if (domain === "sensor") {
+      pct = num(so.state);
+      if (pct == null || (so.attributes.unit_of_measurement || "%") !== "%" || pct > BATTERY_LOW) return;
+    } else if (so.state !== "on") return;
+    const key = d ? d.id : e.entity_id;
+    const name = d ? d.name_by_user || d.name : so.attributes.friendly_name || e.entity_id;
+    // Je Gerät ein Eintrag; ein Prozentwert geht vor „schwach“ ohne Zahl.
+    if (!byKey[key] || (byKey[key].pct == null && pct != null)) byKey[key] = { id: e.entity_id, name: String(name || e.entity_id), room: room, pct: pct };
+  });
+  const battery = Object.keys(byKey)
+    .map((k) => byKey[k])
+    .sort((a, b) => (a.pct == null ? -1 : a.pct) - (b.pct == null ? -1 : b.pct) || a.name.localeCompare(b.name, "de"));
+
+  const offline = [];
+  Object.keys(rooms).forEach((rid) => {
+    const room = rooms[rid];
+    [].concat(room.lights, room.covers, room.climates, room.windows, room.devices || []).forEach((id) => {
+      const so = states[id];
+      if (so && so.state === "unavailable") offline.push({ id: id, name: shortName(so.attributes.friendly_name || id, room.name), room: room });
+    });
+  });
+  offline.sort((a, b) => a.room.name.localeCompare(b.room.name, "de") || a.name.localeCompare(b.name, "de"));
+  return { battery: battery, offline: offline };
 }

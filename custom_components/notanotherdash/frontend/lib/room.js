@@ -2,6 +2,7 @@
 // Ein Tipp schaltet, Ziehen stellt ein; gesendet wird beim Loslassen.
 // Während einer Geste wird nicht neu gezeichnet, damit der Finger nicht „springt“.
 
+import { esc, pad } from "./util.js";
 import { icon } from "./icons.js";
 import {
   roomSummary,
@@ -19,7 +20,9 @@ import {
   deviceState,
   planWindow,
   fmtMin,
-  watts
+  watts,
+  HVAC_LABEL,
+  PRESET_LABEL
 } from "./model.js";
 
 const DRAG_START_PX = 8;
@@ -33,10 +36,6 @@ const TIMER_MIN = [15, 30, 60, 120];
 const VALVE_MIN = [1, 2, 5, 10];
 const PLAN_HOURS = [18, 16, 12];
 const VALVE_STATUS = { normal: "Bereit", water_shortage: "Wassermangel", water_leakage: "Leck erkannt", frost: "Frostschutz", low_battery: "Batterie schwach" };
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
 
 export class RoomView {
   constructor(host) {
@@ -308,9 +307,12 @@ export class RoomView {
     return (this.host.devCfg && this.host.devCfg(dev.key)) || {};
   }
 
+  timers() {
+    return (this.host.timers && this.host.timers()) || {};
+  }
+
   devState(dev) {
-    const timers = (this.host.timers && this.host.timers()) || {};
-    return deviceState(dev, this.hass.states, this.devCfg(dev), timers[dev.id], Date.now());
+    return deviceState(dev, this.hass.states, this.devCfg(dev), this.timers()[dev.id], Date.now());
   }
 
   devicesHtml() {
@@ -430,7 +432,7 @@ export class RoomView {
   devSwitch(d, on) {
     const domain = d.id.split(".")[0];
     const svc = domain === "valve" ? (on ? "open_valve" : "close_valve") : on ? "turn_on" : "turn_off";
-    const timers = (this.host.timers && this.host.timers()) || {};
+    const timers = this.timers();
     if (!on && timers[d.id]) this.host.cancelTimer(d.id, true);
     else this.call(domain, svc, { entity_id: d.id });
     this.host.toast(shortName(d.name, this.room.name) + (on ? " an" : " aus"));
@@ -493,7 +495,7 @@ export class RoomView {
     const ds = this.devState(d);
     const states = this.hass.states;
     const data = this.devData && this.devData.id === d.id ? this.devData : null;
-    const timers = (this.host.timers && this.host.timers()) || {};
+    const timers = this.timers();
     let html = head(shortName(d.name, this.room.name), esc(ds.text));
     if (d.behavior !== "display") {
       if (d.behavior === "protected")
@@ -582,7 +584,7 @@ export class RoomView {
       const d = this.devList().filter((x) => x.key === v[0])[0];
       const w = planWindow((d && this.devCfg(d).plan) || { on: "08:00", hours: 16 });
       const on = ((w ? w.on : 480) + parseInt(v[1], 10) + 1440) % 1440;
-      const hm = ("0" + Math.floor(on / 60)).slice(-2) + ":" + ("0" + (on % 60)).slice(-2);
+      const hm = pad(Math.floor(on / 60)) + ":" + pad(on % 60);
       this.savePlan(v[0], { on: hm });
     }));
     q("[data-plan-active]").forEach((b) => (b.onclick = () => {
@@ -621,7 +623,7 @@ export class RoomView {
         this.host.setTimer(v[0], m);
         this.host.toast((d ? shortName(d.name, this.room.name) : "") + " für " + fmtMin(m));
       } else if (d) {
-        const timers = (this.host.timers && this.host.timers()) || {};
+        const timers = this.timers();
         if (timers[d.id]) this.host.cancelTimer(d.id, false);
         if (!this.devState(d).on) this.devSwitch(d, true);
         else this.host.toast(shortName(d.name, this.room.name) + " bleibt an");
@@ -1056,9 +1058,6 @@ export class RoomView {
     }));
   }
 }
-
-const HVAC_LABEL = { auto: "Auto", heat: "Heizen", cool: "Kühlen", heat_cool: "Auto", off: "Aus", sleep: "Schlafen", dry: "Trocknen", fan_only: "Lüften" };
-const PRESET_LABEL = { none: "Manuell", comfort: "Komfort", eco: "Eco", frost: "Frostschutz", boost: "Boost", away: "Abwesend", home: "Zuhause", sleep: "Schlafen", activity: "Aktiv" };
 
 function btnName(el) {
   return (el && el.getAttribute("aria-label")) || "";

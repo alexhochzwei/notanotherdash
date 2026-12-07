@@ -3,7 +3,8 @@
 // zweiten Ebene („Analyse“).
 // Daten aus den Langzeit-Statistiken des Recorders (keine eigene Speicherung).
 
-import { fmtNum, deviceState, shortName } from "./model.js";
+import { esc, localMidnight as midnight, statStart as startOf } from "./util.js";
+import { fmtNum, deviceState } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
@@ -15,21 +16,6 @@ const PROFILE_DAYS = 7; // Tage für das Stundenprofil der Prognose
 const REFRESH_MS = 10 * 60000;
 const COLORS = { el: "#2f9e7e", gas: "#e0683a" };
 const PART_COLORS = ["#e0683a", "#f2a65a", "#c9a6ff", "#5a86e8", "#2f9e7e", "#d47fa6", "#a9c6ff", "#8c8c8c"];
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-function midnight(ms, offsetDays) {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + (offsetDays || 0));
-  return d.getTime();
-}
-
-function startOf(r) {
-  return typeof r.start === "number" ? r.start : Date.parse(r.start);
-}
 
 /** Lesbarer Name aus friendly_name: Zusätze wie „Energy“ oder „VT“ entfernen. */
 function partName(st, id) {
@@ -835,5 +821,3 @@ export class EnergyView {
       });
   }
 }
-
-export { hdd };

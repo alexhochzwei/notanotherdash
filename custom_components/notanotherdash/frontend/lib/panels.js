@@ -1,14 +1,11 @@
 // Panels Klima, Licht und Kameras (untere Leiste).
 // Sie zeigen alle Geräte eines Typs nach Räumen; ein Tipp auf den Raumnamen öffnet die Raumansicht.
 
+import { esc, pad } from "./util.js";
 import { icon } from "./icons.js";
 import { fmtNum, lightInfo, climateModes, climateRange, snap, shortName, roomSummary, presenceOf, returnTime, fmtWhen, domainOf } from "./model.js";
 
 const DRAG_START_PX = 8;
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
 
 function roomsWith(model, key) {
   if (!model) return [];
@@ -106,7 +103,6 @@ export class ClimateView extends BaseView {
     const canToggle = ["input_boolean", "switch"].indexOf(domainOf(st.presence_entity)) >= 0;
     const rso = st.return_entity ? states[st.return_entity] : null;
     const back = returnTime(rso);
-    const pad = (n) => ("0" + n).slice(-2);
     const val = back ? back.getFullYear() + "-" + pad(back.getMonth() + 1) + "-" + pad(back.getDate()) + "T" + pad(back.getHours()) + ":" + pad(back.getMinutes()) : "";
     const body =
       '<div class="group">' +
@@ -135,7 +131,6 @@ export class ClimateView extends BaseView {
 
   setReturn(d) {
     const st = this.host.settings();
-    const pad = (n) => ("0" + n).slice(-2);
     const v = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":00";
     this.call("input_datetime", "set_datetime", { entity_id: st.return_entity, datetime: v });
     this.host.toast("Rückkehr: " + fmtWhen(d));
@@ -410,10 +405,6 @@ export class LightView extends BaseView {
   }
 }
 
-// ---------- Kameras ----------
-
-const CAMERA_REFRESH_MS = 10000;
-
 // ---------- Szenen ----------
 
 export class ScenesView extends BaseView {
@@ -464,6 +455,10 @@ export class ScenesView extends BaseView {
     });
   }
 }
+
+// ---------- Kameras ----------
+
+const CAMERA_REFRESH_MS = 10000;
 
 export class CameraView extends BaseView {
   constructor(host) {

@@ -3,11 +3,11 @@
 // Tageshelfer für Starts und Laufzeit (Langzeitstatistik), Gaszähler und optionale Fühler
 // für Kesselrücklauf und Speicherladeleitung (5-Minuten-Statistik). Keine eigene Speicherung.
 
+import { esc, pad, localMidnight } from "./util.js";
 import { fmtNum } from "./model.js";
 import { niceMax, barPath, expected } from "./energycalc.js";
 import {
   CONDENSING_DEFAULT,
-  localMidnight,
   runsFromHistory,
   numRows,
   runPower,
@@ -29,10 +29,6 @@ const HOUR = 3600000;
 const RAW_DAYS = 7; // Läufe, Längen, Effizienz: letzte 7 Tage aus den Rohdaten
 const STALE_MS = 5 * MIN;
 const C = { heat: "#e0683a", dhw: "#c9a6ff", starts: "#f2a65a", need: "#ff8f5c", pause: "#a9c6ff" };
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
 
 function dayLabel(ms) {
   return new Date(ms).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
@@ -256,7 +252,7 @@ export class BurnerTab {
       minKw != null ? "<span>" + sw("rgba(245,238,233,.12)") + "Modulation " + fmtNum(minKw, 1) + (maxKw != null ? "–" + fmtNum(maxKw, 1) : "+") + " kW</span>" : ""
     ];
     const t = new Date(now);
-    const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+    const hhmm = pad(t.getHours()) + ":" + pad(t.getMinutes());
     return (
       '<div class="chead"><div class="ctitle">Brenner heute</div>' + this.legend(leg) + "</div>" +
       '<div class="plot" style="margin-top:10px"><div class="yax" style="height:' + H + 'px"><span>' + fmtNum(top, 0) + "</span><span>" + fmtNum((top * 2) / 3, 0) + "</span><span>" + fmtNum(top / 3, 0) + "</span><span>0</span></div>" +

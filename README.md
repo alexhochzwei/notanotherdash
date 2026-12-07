@@ -18,6 +18,13 @@ Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hausp
 - **Zweite Ebene in der Raumansicht:** Pfeil in der Heizungskarte (jedes Thermostat einzeln, Betriebsart, Presets, Standards = Preset-Temperaturen, sofern das Thermostat sie als `number`-Entitäten anbietet wie Versatile Thermostat) und langes Drücken auf ein Licht (Helligkeit, Farbtemperatur, Farbe).
 - **Abfahrten:** ganze Haltestelle der Integration [ha_departures](https://github.com/alex-jung/ha-departures) (alle Linien zusammengeführt, Verspätung, Ausfälle) oder einzelne Sensoren.
 
+### Hinweise, Fenster, Ruhemodus
+
+- **Fenster** (Chip in der Kopfzeile antippen): offene Fenster je Raum, seit wann, und ob in dem Raum gerade geheizt wird. Ein Tipp öffnet den Raum. Auf der Raumkachel steht der Fenster-Hinweis an erster Stelle.
+- **Hinweise** (Chip mit Schlüssel-Symbol, nur wenn es etwas gibt): schwache Batterien und nicht erreichbare Geräte. Batterien zählen an Geräten, die einem sichtbaren Raum zugeordnet sind (Geräteklasse `battery`: Sensor bis 20 % oder `binary_sensor` an), je Gerät ein Eintrag. Telefone ohne Raum erscheinen nicht. Nicht erreichbar sind Lichter, Rollläden, Thermostate, Fensterkontakte und Geräte der Räume mit Zustand `unavailable`.
+- **Verbindung:** Ist die Verbindung zu Home Assistant unterbrochen, steht das über der Leiste, bis sie wieder da ist.
+- **Ruhemodus** (Einstellungen → Darstellung, je Gerät, Standard aus): nach 2, 5 oder 10 Minuten ohne Berührung zurück zur Übersicht und eine abgedunkelte Uhr, die gegen Einbrennen langsam wandert. Ein Tipp weckt. Die Helligkeit des Bildschirms selbst kann eine Webseite nicht ändern.
+
 ### Geräte (Schaltsteckdosen, Ventile)
 
 Jeder Hauptschalter eines Geräts erscheint als Kachel in seinem Raum, neben den Lichtern: `switch`- oder `valve`-Entität ohne Entitätskategorie und ohne eigenen Namen (z. B. `switch.liv_tv`). Nebenschalter wie Kindersicherung, LED oder Netzwerkanzeige erscheinen nicht. Leistung, Energie, Durchfluss und Batterie kommen von Sensoren am selben Gerät.

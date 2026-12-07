@@ -3,7 +3,8 @@
 // keine privaten Klassenfelder, kein @container, kein structuredClone.
 // Aktualisiert wird gezielt: nur die Kacheln, deren Entitäten sich geändert haben.
 
-import { CSS, TINTS } from "./lib/styles.js";
+import { CSS, TINTS, TINT_NAMES } from "./lib/styles.js";
+import { esc } from "./lib/util.js";
 import { icon, weatherIcon } from "./lib/icons.js";
 import { RoomView } from "./lib/room.js";
 import { EnergyView } from "./lib/energy.js";
@@ -17,7 +18,6 @@ import {
   fmtNum,
   conditionText,
   wasteItems,
-  departures,
   departuresMulti,
   hasDepartures,
   domainOf,
@@ -27,18 +27,18 @@ import {
   listDevices,
   behaviorLabels,
   BEHAVIORS,
-  DEVICE_ICONS
+  DEVICE_ICONS,
+  openWindows,
+  healthIssues,
+  ago
 } from "./lib/model.js";
 
 /** Ab dieser Breite abwärts stellt sich das Dashboard auf Handy-Ansicht um (gleich wie in styles.js). */
 const MOBILE_MQ = "(max-width: 600px)";
 const LONG_PRESS_MS = 600;
+const HEALTH_EVERY_MS = 30000; // Batterien und Erreichbarkeit höchstens so oft neu prüfen
+const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 const REGISTRY_EVENTS = ["area_registry_updated", "floor_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated"];
-const SOON = "Folgt in einem der nächsten Schritte";
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
 
 function local(key, value) {
   try {
@@ -101,14 +101,27 @@ class NotAnotherDashPanel extends HTMLElement {
     this._waste = [];
     this._tab = "look";
     this._timers = {};
+    this._health = { battery: [], offline: [] };
+    this._healthAt = 0;
+    this._info = null; // offenes Hinweisblatt: "windows" | "health"
+    this._lastTouch = Date.now();
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._raw = hass;
     this._hass = this._overlay();
+    this._setOffline(hass.connected === false);
     if (first) this._start();
     else if (this._model) this._update();
+  }
+
+  /** Hinweis oben, solange die Verbindung zu Home Assistant unterbrochen ist. */
+  _setOffline(off) {
+    if (off === this._offline) return;
+    this._offline = off;
+    const root = this._q(".root");
+    if (root) root.classList.toggle("isoffline", off);
   }
 
   // ---------- Lichter sofort anzeigen ----------
@@ -372,10 +385,12 @@ class NotAnotherDashPanel extends HTMLElement {
     });
     this._last = {};
     Object.keys(this._watch).forEach((eid) => (this._last[eid] = this._hass.states[eid]));
+    this._checkHealth(true);
     this._renderRooms();
     this._renderChips();
     this._renderWeather();
     this._renderSide();
+    this._renderInfo();
     const open = this._roomView && this._roomView.room;
     if (open) {
       if (this._model.rooms[open.id]) this._roomView.refresh(this._model.rooms[open.id]);
@@ -399,7 +414,11 @@ class NotAnotherDashPanel extends HTMLElement {
     Object.keys(dirty).forEach((rid) => this._renderTile(rid));
     const open = this._roomView && this._roomView.room;
     if (open && dirty[open.id]) this._roomView.refresh(this._model.rooms[open.id]);
-    if (any) this._renderChips();
+    if (any) {
+      this._checkHealth(false);
+      this._renderChips();
+      this._renderInfo();
+    }
 
     const side = [this._weatherEntity(), this._settings.outdoor_temp_entity].concat(this._depSource().ids);
     let sideDirty = false;
@@ -430,6 +449,53 @@ class NotAnotherDashPanel extends HTMLElement {
       this._timerMinute = minute;
       this._devicesChanged();
     }
+    if (this._model && this._hass && this._checkHealth(false)) this._renderChips();
+    this._tickRest(now);
+  }
+
+  // ---------- Hinweise: Batterien und Erreichbarkeit ----------
+
+  /** Hinweise neu ermitteln (höchstens alle 30 s, außer force); true, wenn sich die Anzahl geändert hat. */
+  _checkHealth(force) {
+    const now = Date.now();
+    if (!force && now - this._healthAt < HEALTH_EVERY_MS) return false;
+    this._healthAt = now;
+    const before = this._health.battery.length + "|" + this._health.offline.length;
+    this._health = healthIssues(this._reg || {}, this._hass.states, this._settings, this._model);
+    return before !== this._health.battery.length + "|" + this._health.offline.length;
+  }
+
+  // ---------- Ruhemodus (je Gerät): nach einiger Zeit ohne Berührung Übersicht und abgedunkelte Uhr ----------
+
+  _idleMs() {
+    const min = parseInt(local("idle") || "0", 10);
+    return min > 0 ? min * 60000 : 0;
+  }
+
+  _tickRest(now) {
+    const root = this._q(".root");
+    if (!root) return;
+    if (root.classList.contains("resting")) {
+      this._q(".restclock").textContent = this._q(".clock").textContent;
+      this._q(".restdate").textContent = this._q(".date").textContent;
+      // Gegen Einbrennen: die Uhr wandert jede Minute ein Stück.
+      const m = now.getHours() * 60 + now.getMinutes();
+      this._q(".restbox").style.transform = "translate(calc(-50% + " + Math.round(Math.sin(m / 7) * 70) + "px),calc(-50% + " + Math.round(Math.cos(m / 11) * 50) + "px))";
+      return;
+    }
+    const idle = this._idleMs();
+    // Nicht mitten in den Einstellungen: dort kann ein ungespeicherter Entwurf offen sein.
+    if (!idle || Date.now() - this._lastTouch < idle || this._q(".settings").classList.contains("open")) return;
+    this._closeInfo();
+    if (this._view !== "home") this._showView("home");
+    else if (this._roomView && this._roomView.isOpen()) this._roomView.close();
+    root.classList.add("resting");
+    this._tickRest(now);
+  }
+
+  _wake() {
+    this._lastTouch = Date.now();
+    this._q(".root").classList.remove("resting");
   }
 
   _q(sel) {
@@ -471,10 +537,14 @@ class NotAnotherDashPanel extends HTMLElement {
       icon("gear", "gic") +
       "</button>" +
       '<section class="roomsheet"></section>' +
+      '<section class="info"></section>' +
       '<div class="toast" role="status"></div>' +
       '<section class="settings" aria-label="Einstellungen"></section>' +
+      '<div class="offline" role="status">' + icon("close") + "Keine Verbindung zu Home Assistant</div>" +
+      '<button class="rest" aria-label="Ruhemodus beenden"><div class="restbox"><div class="restclock"></div><div class="restdate"></div></div></button>' +
       "</div>";
     this._tick();
+    if (this._offline) this._q(".root").classList.add("isoffline");
 
     const sr = this.shadowRoot;
     sr.querySelector(".rooms").addEventListener("click", (e) => {
@@ -486,12 +556,18 @@ class NotAnotherDashPanel extends HTMLElement {
       if (!b || b.classList.contains("act")) return;
       const view = b.getAttribute("data-view");
       if (view) this._showView(view);
-      else this._toast(SOON);
     });
     sr.querySelector(".chips").addEventListener("click", (e) => {
       const c = e.target.closest ? e.target.closest("[data-chip]") : null;
-      if (c && c.getAttribute("data-chip") === "scenes") this._showView("scenes");
+      const k = c ? c.getAttribute("data-chip") : "";
+      if (k === "scenes") this._showView("scenes");
+      else if (k) this._openInfo(k);
     });
+    // Ruhemodus: jede Berührung zählt; beendet wird er mit einem Tipp auf die abgedunkelte Fläche.
+    const touched = () => (this._lastTouch = Date.now());
+    sr.querySelector(".root").addEventListener("pointerdown", touched, true);
+    sr.querySelector(".root").addEventListener("keydown", touched, true);
+    sr.querySelector(".rest").addEventListener("click", () => this._wake());
     this._bindGear(sr.querySelector(".gear"));
     // Schmale Bildschirme (Handy): Zahnrad oben im Kopf statt unten rechts, wo die Leiste liegt.
     if (window.matchMedia) {
@@ -544,10 +620,7 @@ class NotAnotherDashPanel extends HTMLElement {
         weatherEntity: () => this._weatherEntity(),
         toast: (text) => this._toast(text),
         model: () => this._model,
-        areaName: (id) => {
-          const a = ((this._reg && this._reg.areas) || []).filter((x) => x.area_id === id)[0];
-          return a ? a.name : "";
-        },
+        areaName: (id) => this._areaName(id),
         devCfg: (key) => this._devCfg(key),
         timers: () => this._timers
       }),
@@ -680,7 +753,9 @@ class NotAnotherDashPanel extends HTMLElement {
     }
     const sub = [temp];
     if (s.hum != null) sub.push(Math.round(s.hum) + " %");
+    // Offene Fenster zuerst: der Hinweis darf nicht hinter den übrigen (höchstens drei) verschwinden.
     const pills = [];
+    if (s.windowsOpen) pills.push('<span class="pill alert">' + icon("window") + (s.windowsOpen > 1 ? s.windowsOpen + " Fenster" : "Fenster") + "</span>");
     if (s.lightsOn) pills.push('<span class="pill light">' + icon("bulb") + s.lightsOn + "/" + s.lightsTotal + "</span>");
     const act = this._activeDevices(room);
     if (act.length === 1) {
@@ -691,7 +766,6 @@ class NotAnotherDashPanel extends HTMLElement {
       );
     } else if (act.length > 1) pills.push('<span class="pill light">' + icon("plug") + act.length + " Geräte</span>");
     if (s.cover) pills.push('<span class="pill">' + icon("shade") + esc(s.cover) + "</span>");
-    if (s.windowsOpen) pills.push('<span class="pill alert">' + icon("window") + (s.windowsOpen > 1 ? s.windowsOpen + " Fenster" : "Fenster") + "</span>");
     if (s.presence) pills.push('<span class="pill">' + icon("person") + esc(s.presence) + "</span>");
     if (s.cameras && pills.length < 3) pills.push('<span class="pill">' + icon("camera") + "Kamera</span>");
     pills.length = Math.min(pills.length, 3);
@@ -702,21 +776,95 @@ class NotAnotherDashPanel extends HTMLElement {
       '<div class="pills">' + pills.join("") + "</div>";
   }
 
+  /** Chip der Kopfzeile; mit key ein Knopf, der eine Ansicht oder ein Hinweisblatt öffnet. */
+  _chip(ic, color, label, small, key, cls) {
+    const body = icon(ic).replace('class="ic"', 'class="ic" style="color:' + color + '"') + label + (small ? " <small>" + small + "</small>" : "");
+    return key ? '<button class="chip' + (cls ? " " + cls : "") + '" data-chip="' + key + '">' + body + "</button>" : '<span class="chip">' + body + "</span>";
+  }
+
   _renderChips() {
     const rooms = this._model.rooms;
     const t = totals(Object.keys(rooms).map((rid) => roomSummary(rooms[rid], this._hass.states, Date.now())));
+    let devices = "";
+    if (Object.keys(this._model.devices || {}).length) {
+      const act = this._activeDevices();
+      const w = act.reduce((a, x) => a + (x.ds.w || 0), 0);
+      devices = this._chip("plug", "#f2a65a", "Geräte", act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : ""));
+    }
+    const issues = this._health.battery.length + this._health.offline.length;
     this._q(".chips").innerHTML =
-      '<span class="chip">' + icon("bulb").replace('class="ic"', 'class="ic" style="color:#f2a65a"') + "Licht <small>" + t.lights + " an</small></span>" +
-      '<span class="chip">' + icon("flame").replace('class="ic"', 'class="ic" style="color:#ff8f5c"') + "Heizung <small>" + t.heating + " aktiv</small></span>" +
-      (Object.keys(this._model.devices || {}).length
-        ? (() => {
-            const act = this._activeDevices();
-            const w = act.reduce((a, x) => a + (x.ds.w || 0), 0);
-            return '<span class="chip">' + icon("plug").replace('class="ic"', 'class="ic" style="color:#f2a65a"') + "Geräte <small>" + act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : "") + "</small></span>";
-          })()
-        : "") +
-      '<button class="chip" data-chip="scenes">' + icon("play").replace('class="ic"', 'class="ic" style="color:#c9a6ff"') + "Szenen</button>" +
-      '<span class="chip">' + icon("window").replace('class="ic"', 'class="ic" style="color:#a9c6ff"') + "Fenster <small>" + (t.windows ? t.windows + " offen" : "alle zu") + "</small></span>";
+      (issues ? this._chip("wrench", "currentColor", String(issues), "", "health", "warn").replace("<button ", '<button aria-label="' + issues + (issues === 1 ? " Hinweis" : " Hinweise") + '" ') : "") +
+      this._chip("bulb", "#f2a65a", "Licht", t.lights + " an") +
+      this._chip("flame", "#ff8f5c", "Heizung", t.heating + " aktiv") +
+      devices +
+      this._chip("play", "#c9a6ff", "Szenen", "", "scenes") +
+      this._chip("window", "#a9c6ff", "Fenster", t.windows ? t.windows + " offen" : "alle zu", "windows");
+  }
+
+  // ---------- Hinweisblätter: offene Fenster, Batterien und Erreichbarkeit ----------
+
+  _openInfo(kind) {
+    this._info = kind;
+    this._renderInfo();
+  }
+
+  _closeInfo() {
+    if (!this._info) return;
+    this._info = null;
+    this._q(".info").innerHTML = "";
+  }
+
+  _renderInfo() {
+    const el = this._q(".info");
+    if (!el || !this._info || !this._model) return;
+    const roomRow = (room, sub, right) =>
+      '<button class="row link" data-inforoom="' + esc(room.id) + '"><div><div class="t">' + esc(room.name) + '</div><div class="d">' + sub + "</div></div>" +
+      (right || "") + icon("chev") + "</button>";
+    let title;
+    let body = "";
+    if (this._info === "windows") {
+      title = "Fenster";
+      const now = Date.now();
+      const list = openWindows(this._model, this._hass.states);
+      const total = Object.keys(this._model.rooms).reduce((n, rid) => n + this._model.rooms[rid].windows.length, 0);
+      body = list.length
+        ? '<div class="group">' +
+          list
+            .map((x) =>
+              roomRow(
+                x.room,
+                esc(x.items.map((i) => i.name + (i.since ? " · " + ago(now - i.since) : "")).join(", ")),
+                x.heating ? '<span class="ival low">Heizung läuft</span>' : ""
+              )
+            )
+            .join("") +
+          "</div>"
+        : '<div class="note">' + (total ? "Alle " + total + " Fenster sind zu." : "Keine Fensterkontakte in deinen Bereichen gefunden.") + "</div>";
+    } else {
+      title = "Hinweise";
+      const h = this._health;
+      const rows = (items, right) =>
+        '<div class="group">' + items.map((x) => '<button class="row link" data-inforoom="' + esc(x.room.id) + '"><div><div class="t">' + esc(x.name) + '</div><div class="d">' + esc(x.room.name) + "</div></div>" + right(x) + icon("chev") + "</button>").join("") + "</div>";
+      if (h.battery.length) body += '<div class="ilbl">Batterie schwach</div>' + rows(h.battery, (x) => '<span class="ival low">' + (x.pct != null ? Math.round(x.pct) + " %" : "schwach") + "</span>");
+      if (h.offline.length) body += '<div class="ilbl">Nicht erreichbar</div>' + rows(h.offline, () => "");
+      if (!body) body = '<div class="note">Alles in Ordnung: keine schwache Batterie, alle Geräte erreichbar.</div>';
+    }
+    el.innerHTML =
+      '<div class="edetail"><div class="sheet edsheet infosheet" role="dialog" aria-label="' + title + '">' +
+      '<div class="chead"><div class="ptitle">' + title + '</div><button class="round" data-infoclose="1" aria-label="Schließen">' + icon("close") + "</button></div>" +
+      '<div class="edbody">' + body + "</div></div></div>";
+    const ov = el.querySelector(".edetail");
+    ov.addEventListener("click", (e) => {
+      if (e.target === ov) this._closeInfo();
+    });
+    el.querySelector("[data-infoclose]").onclick = () => this._closeInfo();
+    Array.prototype.forEach.call(el.querySelectorAll("[data-inforoom]"), (b) => (b.onclick = () => {
+      const room = this._model.rooms[b.getAttribute("data-inforoom")];
+      this._closeInfo();
+      if (!room) return;
+      if (this._view !== "home") this._showView("home");
+      this._roomView.open(room);
+    }));
   }
 
   _renderWeather() {
@@ -897,13 +1045,16 @@ class NotAnotherDashPanel extends HTMLElement {
           "Dieses Gerät",
           '<div class="row"><div><div class="t">Lite-Modus</div><div class="d">Ohne Unschärfe und Schatten, für ältere iPads</div></div><div class="seg" data-local="lite">' +
             [["auto", "Auto"], ["on", "An"], ["off", "Aus"]].map((o) => '<button data-val="' + o[0] + '" class="' + (lite === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
+            "</div></div>" +
+            '<div class="row"><div><div class="t">Ruhemodus</div><div class="d">Ohne Berührung: Übersicht und abgedunkelte Uhr</div></div><div class="seg" data-local="idle">' +
+            IDLE_CHOICES.map((o) => '<button data-val="' + o[0] + '" class="' + ((local("idle") || "0") === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
             "</div></div>",
           "Gilt nur für dieses Tablet bzw. diesen Browser."
         ) +
         this._sec(
           "Alle Geräte",
-          '<div class="row"><div class="t">Hintergrund-Farbton</div><div style="margin-left:auto;display:flex;gap:10px">' +
-            Object.keys(TINTS).map((k) => '<button class="tint' + ((d.tint || "plum") === k ? " on" : "") + '" data-tint="' + k + '" aria-label="' + k + '" style="background:' + TINTS[k] + '"></button>').join("") +
+          '<div class="row"><div><div class="t">Hintergrund-Farbton</div><div class="d">' + TINT_NAMES[TINTS[d.tint] ? d.tint : "plum"] + '</div></div><div style="margin-left:auto;display:flex;gap:10px">' +
+            Object.keys(TINTS).map((k) => '<button class="tint' + ((d.tint || "plum") === k ? " on" : "") + '" data-tint="' + k + '" aria-label="' + TINT_NAMES[k] + '" style="background:' + TINTS[k] + '"></button>').join("") +
             "</div></div>" +
             this._swRow("Temperaturverlauf in der Heizungskarte", "", d.show_graph !== false, 'data-flag="show_graph"')
         )

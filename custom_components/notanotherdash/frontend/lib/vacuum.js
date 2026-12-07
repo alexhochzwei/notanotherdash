@@ -4,6 +4,7 @@
 // Weitere Bedienelemente kommen aus dem Gerät selbst: Select-Entitäten (z. B. Wischintensität)
 // und Dauer-Sensoren (Restlaufzeit von Filter, Bürsten usw.).
 
+import { esc, pad } from "./util.js";
 import { icon } from "./icons.js";
 import { fmtNum, shortName, presenceOf } from "./model.js";
 
@@ -47,10 +48,6 @@ const RESETS = {
 
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]; // Index wie Python weekday(): 0 = Montag
 
-function pad(n) {
-  return ("0" + n).slice(-2);
-}
-
 /** Lokale Zeit als „YYYY-MM-DDTHH:MM“ (Vergleich im Planer der Integration). */
 function stamp(d) {
   return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
@@ -63,10 +60,6 @@ export function daysText(days) {
   if (d.join() === "0,1,2,3,4") return "Mo–Fr";
   if (!d.length) return "nie";
   return d.map((i) => DAYS[i]).join(" ");
-}
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 function label(map, v) {
@@ -100,7 +93,6 @@ export function hoursLeft(s) {
   if (u === "d") return v * 24;
   return v / 3600;
 }
-
 
 /** Affine Abbildung Roborock-Koordinaten → Bildpixel aus drei Kalibrierungspunkten (Map-Card-Format). */
 export function calibrate(points) {
