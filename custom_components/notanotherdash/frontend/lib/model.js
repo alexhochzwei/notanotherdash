@@ -919,3 +919,47 @@ export function healthIssues(reg, states, settings, model, opts) {
   long.sort((a, b) => b.hours - a.hours);
   return { battery: battery, offline: offline, long: long };
 }
+
+// ---------- Steckdosen hintereinander („Hängt an“) ----------
+// Hängt ein gemessenes Gerät an einer anderen Messsteckdose (PVE-Server im Serverschrank),
+// steckt seine Leistung schon in der übergeordneten. Summen zählen dann nur die oberste.
+
+/**
+ * Gültige Zuordnungen {key: parentKey} aus den Einstellungen (devices[key].parent).
+ * Nur Geräte aus ``keys``; Verweise auf sich selbst oder im Kreis werden verworfen.
+ */
+export function meterParents(keys, settings) {
+  const devices = (settings && settings.devices) || {};
+  const set = {};
+  keys.forEach((k) => (set[k] = true));
+  const raw = {};
+  keys.forEach((k) => {
+    const p = devices[k] && devices[k].parent;
+    if (p && p !== k && set[p]) raw[k] = p;
+  });
+  const out = {};
+  Object.keys(raw).forEach((k) => {
+    const seen = {};
+    let cur = k;
+    while (raw[cur] && !seen[cur]) {
+      seen[cur] = true;
+      cur = raw[cur];
+    }
+    if (!raw[cur]) out[k] = raw[k]; // Kette endet oben, kein Kreis
+  });
+  return out;
+}
+
+/** Alle Geräte unterhalb von ``key`` (Kinder, Enkel …). */
+export function meterDescendants(key, parents) {
+  const out = [];
+  const walk = (k) =>
+    Object.keys(parents).forEach((c) => {
+      if (parents[c] === k && out.indexOf(c) < 0) {
+        out.push(c);
+        walk(c);
+      }
+    });
+  walk(key);
+  return out;
+}

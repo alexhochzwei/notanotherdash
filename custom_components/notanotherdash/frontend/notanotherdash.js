@@ -26,6 +26,7 @@ import {
   fmtMin,
   shortName,
   tileMode,
+  meterParents,
   openWindows,
   healthIssues,
   ago,
@@ -845,7 +846,11 @@ class NotAnotherDashPanel extends HTMLElement {
     let devices = "";
     if (Object.keys(this._model.devices || {}).length) {
       const act = this._activeDevices(null, true);
-      const w = act.reduce((a, x) => a + (x.ds.w || 0), 0);
+      // Leistung eines Geräts, das an einer ebenfalls gezählten Messsteckdose hängt, steckt schon in deren Wert.
+      const parents = meterParents(Object.keys(this._model.devices).map((id) => this._model.devices[id].key), this._settings);
+      const counted = {};
+      act.forEach((x) => (counted[x.dev.key] = true));
+      const w = act.reduce((a, x) => a + (counted[parents[x.dev.key]] ? 0 : x.ds.w || 0), 0);
       devices = this._chip("plug", "#f2a65a", "Geräte", act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : ""));
     }
     const issues = this._health.battery.length + this._health.offline.length + this._health.long.length;

@@ -5,7 +5,7 @@
 import { TINTS, TINT_NAMES } from "./styles.js";
 import { esc, local } from "./util.js";
 import { icon } from "./icons.js";
-import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, warnHours, restartOffered, tileMode, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
+import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, warnHours, restartOffered, tileMode, meterParents, meterDescendants, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
 
 const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 
@@ -381,6 +381,27 @@ class Settings {
           (dev.power || dev.energy ? this._swRow("In der Verbraucherliste", "", cfg.energy !== false, 'data-devflag="energy"') : "") +
           this._swRow("Im Dashboard ausblenden", "Label „Dashboard aus“ in Home Assistant", dev.hidden, 'data-devhide="1"')
       ) +
+      (dev.power || dev.energy
+        ? this._sec(
+            "Messung",
+            (() => {
+              const all = this._allDevices().filter((x) => x.power || x.energy);
+              const parents = meterParents(all.map((x) => x.key), this._settings);
+              const below = meterDescendants(dev.key, parents);
+              const opts = all.filter((x) => x.key !== dev.key && below.indexOf(x.key) < 0);
+              const cur = parents[dev.key] || "";
+              const names = below.map((k) => (all.filter((x) => x.key === k)[0] || {}).name).filter(Boolean);
+              return (
+                '<div class="row"><div><div class="t">Hängt an</div><div class="d">Steckdose, die dieses Gerät mitmisst</div></div>' +
+                '<select class="ent" data-devparent="1" aria-label="Hängt an"><option value="">– direkt am Netz –</option>' +
+                opts.map((x) => '<option value="' + esc(x.key) + '"' + (x.key === cur ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") +
+                "</select></div>" +
+                (names.length ? '<div class="row"><div class="t">Daran ' + (names.length === 1 ? "hängt" : "hängen") + '</div><span class="val">' + esc(names.join(", ")) + "</span></div>" : "")
+              );
+            })(),
+            "Hängt ein Gerät an einer anderen Messsteckdose (z. B. Server im Serverschrank), zählt seine Leistung nur einmal. Die Verbraucherliste zeigt es eingerückt unter der Steckdose, dazu den Rest."
+          )
+        : "") +
       this._sec(
         "Mehr",
         '<div class="row"><div><div class="t">Hinweis bei Dauerbetrieb</div><div class="d">Erscheint unter „Hinweise“, wenn das Gerät so lange ohne Timer läuft</div></div><div class="seg" data-devseg="warn_hours">' +
@@ -725,6 +746,7 @@ class Settings {
     }));
     all(".sw[data-devrestart]").forEach((b) => (b.onclick = () => setCfg({ restart: !restartOffered(detail, this._devCfg(detail.key)) })));
     all(".sw[data-devprotect]").forEach((b) => (b.onclick = () => this._setProtected(detail, !detail.protected)));
+    all("select[data-devparent]").forEach((s) => (s.onchange = () => setCfg({ parent: s.value || null })));
     all("[data-devtile] button").forEach((b) => (b.onclick = () => setCfg({ tile: b.getAttribute("data-val") })));
     all(".sw[data-devhide]").forEach((b) => (b.onclick = () => this._setHidden(detail, !detail.hidden)));
   }

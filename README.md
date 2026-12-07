@@ -48,6 +48,7 @@ Jeder Hauptschalter eines Geräts erscheint als Kachel in seinem Raum, neben den
 - **Ventile** (Gerät mit Durchflusssensor): Karte „Bewässerung“ mit „Jetzt gießen“ für 1–10 min, Status, Tagesmenge und Batterie.
 - **Langes Drücken** auf eine Gerätekachel: Leistung der letzten 24 h, kWh heute, gestern und im Monat, Schutzmeldungen (z. B. Shelly Überhitzung).
 - **Übersicht:** laufende Geräte als Hinweis auf der Raumkachel, Chip „Geräte“ mit Anzahl und Leistung. **Energie:** Karte „Verbraucher“, sortierbar nach Leistung jetzt, heute oder Monat, mit dem nicht einzeln gemessenen Rest. Mit einem Strompreis (Einstellungen → Energie) stehen die Kosten unter den kWh.
+- **Hängt an** (je Gerät mit Messung): Hängt ein gemessenes Gerät an einer anderen Messsteckdose (z. B. Server im Serverschrank), zählt seine Leistung nur einmal. Die Verbraucherliste zeigt es eingerückt unter der Steckdose, dazu eine Zeile „Rest“; Summen und der Chip „Geräte“ zählen nur die oberste Steckdose. Die Rückfrage beim Ausschalten nennt, was daran hängt.
 - **Neu starten** (je Gerät einstellbar, bei Routern voreingestellt): Knopf in der Detailansicht, schaltet aus und nach 10 s wieder an. Läuft in der Integration, also auch, wenn das Tablet dabei kurz sein WLAN verliert.
 - **Hinweis bei Dauerbetrieb** (je Gerät 1–8 h, bei Heizlüftern 2 h voreingestellt): Läuft ein Gerät so lange ohne Timer, erscheint es unter „Hinweise“.
 

@@ -23,6 +23,8 @@ import {
   watts,
   restartOffered,
   fmtEuro,
+  meterParents,
+  meterDescendants,
   HVAC_LABEL,
   PRESET_LABEL
 } from "./model.js";
@@ -305,6 +307,19 @@ export class RoomView {
     return (this.room.devices || []).map((id) => all[id]).filter(Boolean);
   }
 
+  /** Hintereinander gemessene Steckdosen: übergeordnetes Gerät und alle, die daran hängen. */
+  meterInfo(dev) {
+    const model = this.host.model ? this.host.model() : null;
+    const all = (model && model.devices) || {};
+    const byKey = {};
+    Object.keys(all).forEach((id) => (byKey[all[id].key] = all[id]));
+    const parents = meterParents(Object.keys(byKey), this.host.settings());
+    return {
+      parent: parents[dev.key] ? byKey[parents[dev.key]] : null,
+      below: meterDescendants(dev.key, parents).map((k) => byKey[k])
+    };
+  }
+
   devCfg(dev) {
     return (this.host.devCfg && this.host.devCfg(dev.key)) || {};
   }
@@ -512,6 +527,9 @@ export class RoomView {
       else
         html += '<div class="drow"><span>' + (d.valve ? "Offen" : "Ein / Aus") + '</span><button class="sw' + (ds.on ? " on" : "") + '" role="switch" aria-checked="' + ds.on + '" data-dswitch="' + esc(d.id) + '" aria-label="Ein oder aus"></button></div>';
     }
+    const mi = this.meterInfo(d);
+    if (mi.parent) html += '<div class="drow"><span>Hängt an</span><span class="cap">' + esc(mi.parent.name) + "</span></div>";
+    if (mi.below.length) html += '<div class="drow"><span>Daran ' + (mi.below.length === 1 ? "hängt" : "hängen") + '</span><span class="cap">' + mi.below.map((x) => esc(x.name)).join(", ") + "</span></div>";
     if (restartOffered(d, this.devCfg(d)) && ds.on && !ds.restarting)
       html += '<button class="dbig" data-drestart="' + esc(d.id) + '">' + icon("refresh") + "Neu starten …</button>";
     if (timers[d.id] && ds.on)
@@ -586,7 +604,13 @@ export class RoomView {
     return (
       '<div class="cicon">' + icon("power") + "</div>" +
       '<div class="dtitle">' + esc(name) + (on ? " ausschalten?" : " einschalten?") + "</div>" +
-      '<div class="ctext">' + (on ? "Das Gerät verliert sofort den Strom. Alles, was daran hängt, geht aus." : "Das Gerät bekommt wieder Strom.") + "</div>" +
+      '<div class="ctext">' +
+      (on ? "Das Gerät verliert sofort den Strom. Alles, was daran hängt, geht aus." : "Das Gerät bekommt wieder Strom.") +
+      (() => {
+        const below = this.meterInfo(d).below;
+        return on && below.length ? "<br><br><b>Daran " + (below.length === 1 ? "hängt" : "hängen") + ":</b> " + below.map((x) => esc(x.name)).join(", ") : "";
+      })() +
+      "</div>" +
       '<div class="cbtns"><button class="scene" data-ddevice="' + esc(d.id) + '">Abbrechen</button><button class="scene go" data-dconfirmed="' + esc(d.id) + '">' + (on ? "Ausschalten" : "Einschalten") + "</button></div>"
     );
   }

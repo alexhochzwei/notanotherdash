@@ -465,7 +465,13 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .crow .bar i{display:block;height:100%;border-radius:4px}
 .crow > span:nth-child(n+4){color:var(--ink2)}
 .crow.na{opacity:.5}
-.crow.rest .nm b{color:var(--ink2)}
+.crow.crest .nm b{color:var(--ink2)}
+.crow.sub .nm{padding-left:18px;position:relative}
+.crow.sub .nm:before{content:"";position:absolute;left:4px;top:4px;bottom:18px;width:8px;border-left:1.5px solid rgba(255,255,255,.18);border-bottom:1.5px solid rgba(255,255,255,.18);border-bottom-left-radius:5px}
+.crow.sub.d2 .nm{padding-left:34px}
+.crow.sub.d2 .nm:before{left:20px}
+.crow.sub.d3 .nm{padding-left:50px}
+.crow.sub.d3 .nm:before{left:36px}
 .chead .seg{margin-left:auto}
 
 /* ---------- Einstellungen (wie die iPad-Einstellungen: Seitenleiste, gruppierte Listen) ---------- */

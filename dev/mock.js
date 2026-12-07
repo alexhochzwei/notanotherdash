@@ -18,6 +18,9 @@ add("switch.server", "on", { friendly_name: "Server" });
 power("sensor.server_power", 36.3);
 energy("sensor.server_energy", 211);
 add("binary_sensor.server_overheating", "off", { device_class: "problem", friendly_name: "Server Überhitzung" });
+add("switch.serverschrank", "on", { friendly_name: "Serverschrank" });
+power("sensor.serverschrank_power", 92);
+energy("sensor.serverschrank_energy", 640);
 add("switch.fernseher", "on", { friendly_name: "Fernseher" });
 power("sensor.fernseher_power", 9.5);
 energy("sensor.fernseher_energy", 4.1);
@@ -51,6 +54,7 @@ const areas = ["wohnzimmer:Wohnzimmer", "bad:Bad", "buro:Büro", "esszimmer:Essz
 const DEV = {
   heizlufter: ["Heizlüfter", "bad", ["dashboard_timer"]],
   server: ["Server", "technik", ["dashboard_geschutzt"]],
+  serverschrank: ["Serverschrank", "technik", ["dashboard_geschutzt"]],
   fernseher: ["Fernseher", "wohnzimmer", []],
   pflanzenlampe: ["Pflanzenlampe", "gewachshaus", ["dashboard_zeitplan"]],
   bewasserung: ["Bewässerung", "gewachshaus", []],
@@ -81,7 +85,8 @@ let settings = {
   devices: {
     d_fernseher: { standby: { enabled: true, off: 2, standby: 15 } },
     d_pflanzenlampe: { plan: { entity_id: "switch.pflanzenlampe", on: "06:00", hours: 16, active: true } },
-    d_schreibtisch: { warn_hours: 2, tile: "always" }
+    d_schreibtisch: { warn_hours: 2, tile: "always" },
+    d_server: { parent: "d_serverschrank" }
   }
 };
 let timers = { "switch.heizlufter": { end: new Date(now + 18 * 60e3).toISOString(), minutes: 30 } };

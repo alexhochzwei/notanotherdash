@@ -153,3 +153,14 @@ test("Anzeige auf der Raumkachel: aus, wenn an, immer", () => {
   assert.equal(tileMode({ tile: "always" }), "always");
   assert.equal(tileMode({ tile: true }), "on");
 });
+
+import { meterParents, meterDescendants } from "../custom_components/notanotherdash/frontend/lib/model.js";
+
+test("Hängt an: gültige Zuordnungen, Kreise und Selbstbezug verworfen", () => {
+  const keys = ["schrank", "pve", "nas", "tv"];
+  const s = { devices: { pve: { parent: "schrank" }, nas: { parent: "pve" }, tv: { parent: "tv" }, gone: { parent: "schrank" } } };
+  assert.deepEqual(meterParents(keys, s), { pve: "schrank", nas: "pve" });
+  assert.deepEqual(meterDescendants("schrank", meterParents(keys, s)).sort(), ["nas", "pve"]);
+  assert.deepEqual(meterParents(keys, { devices: { pve: { parent: "nas" }, nas: { parent: "pve" } } }), {});
+  assert.deepEqual(meterParents(keys, { devices: { pve: { parent: "unbekannt" } } }), {});
+});

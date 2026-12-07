@@ -4,7 +4,7 @@
 // Daten aus den Langzeit-Statistiken des Recorders (keine eigene Speicherung).
 
 import { esc, localMidnight as midnight, statStart as startOf } from "./util.js";
-import { fmtNum, deviceState, fmtEuro } from "./model.js";
+import { fmtNum, deviceState, fmtEuro, meterParents } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
@@ -423,9 +423,24 @@ export class EnergyView {
       };
     });
     const key = this.devSort;
-    rows.sort((a, b) => (b[key] || 0) - (a[key] || 0) || a.dev.name.localeCompare(b.dev.name, "de"));
-    const top = Math.max.apply(null, rows.map((r) => r[key] || 0).concat([0.0001]));
-    const measured = rows.reduce((a, r) => a + (r.now || 0), 0);
+    const byVal = (a, b) => (b[key] || 0) - (a[key] || 0) || a.dev.name.localeCompare(b.dev.name, "de");
+    // Hintereinander gemessene Steckdosen: oben die übergeordnete, darunter eingerückt die daran
+    // hängenden und eine Zeile „Rest“. Summen zählen nur die obersten.
+    const parents = meterParents(rows.map((r) => r.dev.key), this.host.settings());
+    const kids = (k) => rows.filter((r) => parents[r.dev.key] === k).sort(byVal);
+    const roots = rows.filter((r) => !parents[r.dev.key]).sort(byVal);
+    const minus = (a, list, f) => (a[f] == null ? null : Math.max(0, a[f] - list.reduce((s, x) => s + (x[f] || 0), 0)));
+    const ordered = [];
+    const place = (r, depth) => {
+      r.depth = depth;
+      ordered.push(r);
+      const ch = kids(r.dev.key);
+      ch.forEach((c) => place(c, depth + 1));
+      if (ch.length) ordered.push({ rest: true, depth: depth + 1, parent: r, now: minus(r, ch, "now"), today: minus(r, ch, "today"), month: minus(r, ch, "month") });
+    };
+    roots.forEach((r) => place(r, 0));
+    const top = Math.max.apply(null, roots.map((r) => r[key] || 0).concat([0.0001]));
+    const measured = roots.reduce((a, r) => a + (r.now || 0), 0);
     const hw = housePower != null && isFinite(housePower) ? (powerUnit === "kW" ? housePower * 1000 : housePower) : null;
     const price = parseFloat(this.host.settings().electricity_price);
     const k = (v) => (v == null ? "–" : fmtNum(v, v < 10 ? 2 : 1) + " kWh" + (price > 0 ? "<small>" + fmtEuro(v * price) + "</small>" : ""));
@@ -440,12 +455,19 @@ export class EnergyView {
       '<div class="erow one"><div class="card"><div class="chead"><div class="ctitle">Verbraucher</div><div class="seg">' + seg + "</div></div>" +
       (summary ? '<div class="cap" style="margin-top:4px">' + summary + "</div>" : "") +
       '<div class="cons"><div class="chd"><span></span><span></span><span>Jetzt</span><span>Heute</span><span>Monat</span></div>' +
-      rows
+      ordered
         .map((r) => {
           const v = r[key] || 0;
+          const ind = r.depth ? " sub d" + Math.min(r.depth, 3) : "";
+          if (r.rest)
+            return (
+              '<div class="crow crest' + ind + '"><span class="nm"><b>Rest</b><small>' + esc(r.parent.dev.name) + " ohne einzeln gemessene Geräte</small></span>" +
+              '<span class="bar"><i style="width:' + ((v / top) * 100).toFixed(1) + '%;background:rgba(245,238,233,.3)"></i></span>' +
+              "<span>" + wTxt(r.now) + "</span><span>" + k(r.today) + "</span><span>" + k(r.month) + "</span></div>"
+            );
           const col = r.dev.icon === "heater" ? "#ff8f5c" : r.ds.state === "standby" ? "#a9c6ff" : "#f2a65a";
           return (
-            '<div class="crow' + (r.ds.state === "unavailable" ? " na" : "") + '"><span class="nm"><b>' + esc(r.dev.name) + "</b><small>" +
+            '<div class="crow' + ind + (r.ds.state === "unavailable" ? " na" : "") + '"><span class="nm"><b>' + esc(r.dev.name) + "</b><small>" +
             esc([areaName(r.dev.area), r.ds.state === "unavailable" ? "nicht erreichbar" : r.ds.state === "standby" ? "Standby" : r.ds.on ? "an" : "aus"].filter(Boolean).join(" · ")) +
             '</small></span><span class="bar"><i style="width:' + ((v / top) * 100).toFixed(1) + "%;background:" + col + '"></i></span>' +
             "<span>" + wTxt(r.now) + "</span><span>" + k(r.today) + "</span><span>" + k(r.month) + "</span></div>"
@@ -453,7 +475,7 @@ export class EnergyView {
         })
         .join("") +
       (hw != null && hw > measured
-        ? '<div class="crow rest"><span class="nm"><b>Nicht einzeln gemessen</b><small>Stromzähler minus Steckdosen</small></span><span class="bar"><i style="width:' +
+        ? '<div class="crow crest"><span class="nm"><b>Nicht einzeln gemessen</b><small>Stromzähler minus Steckdosen</small></span><span class="bar"><i style="width:' +
           (key === "now" ? Math.min(100, ((hw - measured) / top) * 100).toFixed(1) : 0) + '%;background:rgba(245,238,233,.3)"></i></span><span>' + wTxt(hw - measured) + "</span><span></span><span></span></div>"
         : "") +
       "</div></div></div>"
