@@ -1,0 +1,62 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1" # montags: fällt auf, wenn sich Home Assistant oder HACS ändern
+
+jobs:
+  tests:
+    name: Node- und Python-Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: python -m pytest -q tests
+      - name: Python-Dateien übersetzen
+        run: python -m compileall -q custom_components
+
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands
+
+  release:
+    name: Release bei neuer Versionsnummer
+    needs: [tests, hassfest]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release anlegen, wenn es zur Version in manifest.json noch keines gibt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(python3 -c "import json;print(json.load(open('custom_components/notanotherdash/manifest.json'))['version'])")"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "$version gibt es schon."
+          else
+            gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
+          fi

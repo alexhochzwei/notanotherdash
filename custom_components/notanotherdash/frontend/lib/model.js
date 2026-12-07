@@ -629,7 +629,7 @@ function devIcon(name, cfg) {
   if (/router|modem|switch\b/.test(n)) return "router";
   if (/heizl|heater|radiator/.test(n)) return "heater";
   if (/pc\b|desk|computer|schreibtisch|monitor/.test(n)) return "monitor";
-  if (/wasser|water|ventil|valve/.test(n)) return "drop";
+  if (/wasser|wässer|water|ventil|valve|gie[sß]|irrig/.test(n)) return "drop";
   if (/lamp|licht|light|grow/.test(n)) return "bulb";
   if (/l[üu]fter|fan\b/.test(n)) return "fan";
   return "plug";

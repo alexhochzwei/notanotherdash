@@ -4,6 +4,18 @@ Ein Home-Assistant-Dashboard für Wandtablets, das sich aus deinen Bereichen und
 
 Aufbau und Ideen angelehnt an [HausPanel](https://github.com/alpacalabs-de/hauspanel) (MIT).
 
+| | |
+|---|---|
+| ![Übersicht](docs/img/uebersicht.jpg) | ![Raumansicht](docs/img/raum.jpg) |
+| ![Zeitplan und Bewässerung](docs/img/zeitplan.jpg) | ![Verbraucher](docs/img/verbraucher.jpg) |
+| ![Einstellungen](docs/img/einstellungen.jpg) | ![Gerät einrichten](docs/img/geraet.jpg) |
+
+Auf dem Handy:
+
+<img src="docs/img/handy_uebersicht.jpg" width="260" alt="Übersicht auf dem Handy"> <img src="docs/img/handy_raum.jpg" width="260" alt="Raumansicht auf dem Handy">
+
+Die Bilder zeigen Beispieldaten aus `dev/`.
+
 ## Stand
 
 - **Übersicht:** Kopfzeile (Datum, Uhrzeit, Wetter, Status), Seitenleiste (Müllkalender, Abfahrten), Raumkacheln nach Stockwerken, Einstellungen (Zahnrad unten rechts gedrückt halten).
@@ -119,4 +131,6 @@ python3 -m pytest tests         # Tests für Zeitplan und Einstellungen (ohne Ho
 NOTANOTHERDASH_DEV=1            # Umgebungsvariable für HA: Frontend ohne Cache ausliefern
 ```
 
-**Ohne Home Assistant entwickeln:** `dev/` enthält ein nachgebautes HA mit Beispieldaten. `python3 -m http.server 8765` im Wurzelordner starten und `http://localhost:8765/dev/index.html` öffnen. `python3 dev/shots.py` klickt die wichtigsten Wege durch, meldet Konsolenfehler und schreibt die Bildschirmfotos nach `docs/img/` (braucht Playwright und Chrome).
+**Versionen:** Bei jedem Push auf `main` laufen die Tests (GitHub Actions). Steht in `manifest.json` eine neue Versionsnummer, entsteht daraus automatisch ein Release; HACS bietet dann genau diese Version an.
+
+**Ohne Home Assistant entwickeln:** `dev/` enthält ein nachgebautes HA mit Beispieldaten. `python3 -m http.server 8765` im Wurzelordner starten und `http://localhost:8765/dev/index.html` öffnen. `python3 dev/shots.py` klickt die wichtigsten Wege durch, meldet Konsolenfehler und schreibt Bildschirmfotos nach `dev/out/` (braucht Playwright und Chrome).

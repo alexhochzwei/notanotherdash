@@ -13,7 +13,7 @@ import sys
 
 from playwright.async_api import async_playwright
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else "docs/img"
+OUT = sys.argv[1] if len(sys.argv) > 1 else "dev/out"
 URL = "http://localhost:8765/dev/index.html"
 CHROME = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
 
@@ -44,7 +44,11 @@ async def main():
         await shot("timer")
         await ev("P._roomView.close(); r.querySelector('.tile[data-room=\"gewachshaus\"]').click()")
         await shot("zeitplan")
-        await ev("P._roomView.close(); r.querySelector('.tile[data-room=\"esszimmer\"]').click()")
+        await ev("P._roomView.close(); P._showView('energy')")
+        await pg.wait_for_timeout(700)
+        await ev("r.querySelector('.view').scrollTop=2000")
+        await shot("verbraucher")
+        await ev("P._showView('home'); r.querySelector('.tile[data-room=\"esszimmer\"]').click()")
         await ev(tap + "t(r.querySelector('[data-dev=\"switch.router\"]'))")
         await shot("geschuetzt", 700)
         await ev("r.querySelector('[data-drestart]').click()")
@@ -52,11 +56,7 @@ async def main():
         await ev("r.querySelector('[data-drestartgo]').click()")
         await pg.wait_for_timeout(300)
         restart_text = await ev("return r.querySelector('[data-dev=\"switch.router\"] .st').textContent")
-        await ev("P._roomView.close(); P._showView('energy')")
-        await pg.wait_for_timeout(700)
-        await ev("r.querySelector('.view').scrollTop=2000")
-        await shot("verbraucher")
-        await ev("P._showView('home'); P._openInfo('health')")
+        await ev("P._roomView.close(); P._openInfo('health')")
         await shot("hinweise")
         hints = await ev("return r.querySelector('.info').textContent")
         await ev("P._closeInfo(); P._openSettings()")
