@@ -49,7 +49,7 @@ async def main():
         await ev("r.querySelector('.view').scrollTop=2000")
         await shot("verbraucher")
         await ev("P._showView('home'); r.querySelector('.tile[data-room=\"esszimmer\"]').click()")
-        await ev(tap + "t(r.querySelector('[data-dev=\"switch.router\"]'))")
+        await ev("P._roomView.openDetail({ kind: 'device', id: 'switch.router' })")
         await shot("geschuetzt", 700)
         await ev("r.querySelector('[data-drestart]').click()")
         await shot("neustart")
