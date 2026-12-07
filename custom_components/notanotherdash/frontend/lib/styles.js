@@ -66,6 +66,10 @@ button.chip:active{transform:scale(.96)}
 .tsub .dot{margin:0 5px}
 .pills{display:flex;gap:5px;flex-wrap:nowrap;overflow:hidden}
 .pill{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px 0 6px;border-radius:13px;background:rgba(255,255,255,.07);font-size:12.5px;font-weight:500;color:rgba(245,238,233,.8);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+.pill.dev{flex:0 1 auto;min-width:0}
+.pill.dev b{font-weight:600;flex:none}
+.pill.dev .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;opacity:.85}
+.pill .ic{flex:none}
 .pill .ic{width:15px;height:15px}
 .pill.light{background:rgba(242,166,90,.18);color:#f6c48f}
 .pill.heat{background:rgba(255,130,80,.16);color:#ffa47d}

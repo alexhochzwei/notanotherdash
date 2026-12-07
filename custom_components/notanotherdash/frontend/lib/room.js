@@ -333,7 +333,7 @@ export class RoomView {
           const badge =
             ds.left != null
               ? '<span class="dbadge">' + icon("timer") + fmtMin(ds.left) + "</span>"
-              : d.behavior === "protected"
+              : d.protected
               ? '<span class="dbadge plain" aria-label="geschützt">' + icon("lock") + "</span>"
               : "";
           return (
@@ -431,8 +431,10 @@ export class RoomView {
     if (!d) return;
     const ds = this.devState(d);
     if (ds.state === "unavailable") return this.host.toast(shortName(d.name, this.room.name) + " ist nicht erreichbar");
-    if (d.behavior === "display" || d.behavior === "protected") return this.openDetail({ kind: "device", id: id });
+    if (d.behavior === "display") return this.openDetail({ kind: "device", id: id });
     if (d.behavior === "timer" || d.valve) return this.openDetail({ kind: "timer", id: id });
+    // Gesichert: Einschalten sofort, Ausschalten nur über die Rückfrage.
+    if (d.protected && ds.on) return this.openDetail({ kind: "confirm", id: id });
     this.devSwitch(d, !ds.on);
   }
 
@@ -505,8 +507,8 @@ export class RoomView {
     const timers = this.timers();
     let html = head(shortName(d.name, this.room.name), esc(ds.text));
     if (d.behavior !== "display") {
-      if (d.behavior === "protected")
-        html += '<button class="dbig' + (ds.on ? "" : " go") + '" data-dconfirm="' + esc(d.id) + '">' + icon("power") + (ds.on ? "Ausschalten …" : "Einschalten …") + "</button>";
+      if (d.protected && ds.on)
+        html += '<button class="dbig" data-dconfirm="' + esc(d.id) + '">' + icon("lock") + "Ausschalten …</button>";
       else
         html += '<div class="drow"><span>' + (d.valve ? "Offen" : "Ein / Aus") + '</span><button class="sw' + (ds.on ? " on" : "") + '" role="switch" aria-checked="' + ds.on + '" data-dswitch="' + esc(d.id) + '" aria-label="Ein oder aus"></button></div>';
     }
@@ -627,6 +629,7 @@ export class RoomView {
     }));
     q("[data-dswitchoff]").forEach((b) => (b.onclick = () => {
       const d = this.devById(b.getAttribute("data-dswitchoff"));
+      if (d && d.protected) return this.openDetail({ kind: "confirm", id: d.id });
       if (d) this.devSwitch(d, false);
       this.detail = null;
       this.render();

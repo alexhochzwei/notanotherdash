@@ -5,7 +5,7 @@
 import { TINTS, TINT_NAMES } from "./styles.js";
 import { esc, local } from "./util.js";
 import { icon } from "./icons.js";
-import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, warnHours, restartOffered, BEHAVIORS, DEVICE_ICONS } from "./model.js";
+import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, warnHours, restartOffered, tileMode, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
 
 const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 
@@ -277,6 +277,7 @@ class Settings {
     const cfg = (this._settings.devices || {})[dev.key] || {};
     let val = dev.hidden ? "Dashboard aus" : beh ? beh.label : "";
     if (!dev.hidden && cfg.standby && cfg.standby.enabled !== false && dev.behavior === "normal") val = "Standby-Erkennung";
+    if (!dev.hidden && dev.protected) val = (dev.behavior === "normal" ? "" : val + " · ") + "Gesichert";
     const color = dev.hidden ? "#4a4a50" : ds.on ? "#34b75a" : "#6b6b73";
     return (
       '<button class="row link dev" data-devopen="' + esc(dev.key) + '">' + this._tileIcon(dev.icon, color) +
@@ -355,6 +356,13 @@ class Settings {
         ).join(""),
         dev.behavior === "schedule" ? "Den Zeitplan stellst du in der Raumansicht ein." : ""
       ) +
+      (dev.behavior !== "display"
+        ? this._sec(
+            "Schutz",
+            this._swRow("Gegen Ausschalten sichern", "Ausschalten nur mit Rückfrage, Einschalten wie gewohnt", dev.protected, 'data-devprotect="1"'),
+            "Label „Dashboard geschützt“ in Home Assistant. Unabhängig davon, wie das Gerät angezeigt wird."
+          )
+        : "") +
       (dev.power
         ? this._sec(
             "Zustand aus Leistung",
@@ -365,7 +373,11 @@ class Settings {
         : "") +
       this._sec(
         "Anzeige",
-        this._swRow("Auf der Raumkachel", "Laufendes Gerät als Hinweis in der Übersicht", cfg.tile !== false, 'data-devflag="tile"') +
+        '<div class="row"><div><div class="t">Auf der Raumkachel</div><div class="d">' +
+          { off: "Nicht in der Übersicht", on: "Nur solange es läuft", always: "Immer, mit Zustand und Leistung" }[tileMode(cfg)] +
+          '</div></div><div class="seg" data-devtile="1">' +
+          TILE_MODES.map((o) => '<button data-val="' + o[0] + '" class="' + (tileMode(cfg) === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
+          "</div></div>" +
           (dev.power || dev.energy ? this._swRow("In der Verbraucherliste", "", cfg.energy !== false, 'data-devflag="energy"') : "") +
           this._swRow("Im Dashboard ausblenden", "Label „Dashboard aus“ in Home Assistant", dev.hidden, 'data-devhide="1"')
       ) +
@@ -412,9 +424,21 @@ class Settings {
       let add = null;
       const b = BEHAVIORS.filter((x) => x.key === key)[0];
       if (b && b.labelName) add = await this._ensureLabel(b.labelName, b.labelId);
-      const all = Object.keys(ids).map((k) => ids[k]);
+      const all = BEHAVIORS.filter((x) => x.labelName).map((x) => ids[x.key]);
       await this._setDevLabels(dev, (cur) => cur.filter((l) => all.indexOf(l) < 0).concat(add ? [add] : []));
       this._toast("Verhalten: " + (b ? b.label : key));
+      this._rebuild();
+      this._renderSettings();
+    } catch (e) {
+      this._toast("Ändern fehlgeschlagen");
+    }
+  }
+
+  async _setProtected(dev, on) {
+    try {
+      const id = await this._ensureLabel(PROTECT_LABEL.labelName, PROTECT_LABEL.labelId, "mdi:lock-outline");
+      await this._setDevLabels(dev, (cur) => (on ? cur.filter((l) => l !== id).concat([id]) : cur.filter((l) => l !== id)));
+      this._toast(on ? "Gegen Ausschalten gesichert" : "Sicherung aufgehoben");
       this._rebuild();
       this._renderSettings();
     } catch (e) {
@@ -700,6 +724,8 @@ class Settings {
       setCfg(change);
     }));
     all(".sw[data-devrestart]").forEach((b) => (b.onclick = () => setCfg({ restart: !restartOffered(detail, this._devCfg(detail.key)) })));
+    all(".sw[data-devprotect]").forEach((b) => (b.onclick = () => this._setProtected(detail, !detail.protected)));
+    all("[data-devtile] button").forEach((b) => (b.onclick = () => setCfg({ tile: b.getAttribute("data-val") })));
     all(".sw[data-devhide]").forEach((b) => (b.onclick = () => this._setHidden(detail, !detail.hidden)));
   }
 

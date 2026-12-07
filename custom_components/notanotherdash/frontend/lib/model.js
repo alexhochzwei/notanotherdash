@@ -585,15 +585,27 @@ export function fmtWhen(d, now) {
 // Ein Gerät ist der Hauptschalter eines HA-Geräts: switch- oder valve-Entität ohne Entitätskategorie,
 // die den Namen des Geräts trägt (kein eigener Name, z. B. switch.liv_tv). Nebenschalter wie
 // „Kindersicherung“ oder „LED“ haben einen eigenen Namen und erscheinen nicht.
-// Verhalten kommt aus Labels in HA, damit es für jedes Dashboard gilt.
+// Verhalten und Schutz kommen aus Labels in HA, damit sie für jedes Dashboard gelten.
+// Der Schutz („gegen Ausschalten sichern“) ist unabhängig vom Verhalten und von der Anzeige.
 
 export const BEHAVIORS = [
   { key: "normal", label: "Normal", desc: "Tippen schaltet sofort" },
   { key: "timer", label: "Mit Timer", desc: "Beim Einschalten Dauer wählen", labelName: "Dashboard Timer", labelId: "dashboard_timer" },
-  { key: "protected", label: "Geschützt", desc: "Schalten nur mit Rückfrage", labelName: "Dashboard geschützt", labelId: "dashboard_geschutzt" },
   { key: "display", label: "Nur Anzeige", desc: "Status und Leistung, kein Schalter", labelName: "Dashboard nur Anzeige", labelId: "dashboard_nur_anzeige" },
   { key: "schedule", label: "Mit Zeitplan", desc: "Täglich ein und aus, z. B. Pflanzenlicht", labelName: "Dashboard Zeitplan", labelId: "dashboard_zeitplan" }
 ];
+
+export const PROTECT_LABEL = { labelName: "Dashboard geschützt", labelId: "dashboard_geschutzt" };
+
+/** Anzeige auf der Raumkachel der Übersicht: aus, nur wenn an (Standard), immer mit Zustand und Leistung. */
+export const TILE_MODES = [["off", "Aus"], ["on", "Wenn an"], ["always", "Immer"]];
+
+export function tileMode(cfg) {
+  const t = cfg && cfg.tile;
+  if (t === false || t === "off") return "off";
+  if (t === "always") return "always";
+  return "on";
+}
 
 export const DEVICE_ICONS = [
   ["plug", "Steckdose"],
@@ -615,7 +627,7 @@ export function behaviorLabels(labels) {
   const byName = {};
   (labels || []).forEach((l) => (byName[String(l.name || "").toLowerCase()] = l.label_id));
   const out = {};
-  BEHAVIORS.forEach((b) => {
+  BEHAVIORS.concat([Object.assign({ key: "protected" }, PROTECT_LABEL)]).forEach((b) => {
     if (b.labelName) out[b.key] = byName[b.labelName.toLowerCase()] || b.labelId;
   });
   return out;
@@ -683,7 +695,7 @@ export function listDevices(reg, states, settings, labels) {
     const problems = live.filter((x) => domainOf(x.entity_id) === "binary_sensor" && cls(x) === "problem").map((x) => x.entity_id);
     const labelsOf = [].concat(e.labels || [], d ? d.labels || [] : []);
     let behavior = "normal";
-    ["display", "protected", "timer", "schedule"].forEach((k) => {
+    ["display", "timer", "schedule"].forEach((k) => {
       if (behavior === "normal" && labelsOf.indexOf(bl[k]) >= 0) behavior = k;
     });
     const so = states[e.entity_id];
@@ -705,6 +717,7 @@ export function listDevices(reg, states, settings, labels) {
       daily: daily,
       problems: problems,
       behavior: behavior,
+      protected: labelsOf.indexOf(bl.protected) >= 0,
       hidden: labelsOf.indexOf(hideLabel) >= 0 || !!e.hidden_by,
       icon: devIcon(name, cfg)
     });

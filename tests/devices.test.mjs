@@ -129,3 +129,27 @@ test("Letzte Bewegung aus dem Verlauf statt last_changed (HA-Neustart)", () => {
   assert.equal(roomSummary(room, st, now).presence, null);
   setMotionHistory(null);
 });
+
+import { tileMode } from "../custom_components/notanotherdash/frontend/lib/model.js";
+
+test("Schutz ist unabhängig vom Verhalten", () => {
+  const reg2 = JSON.parse(JSON.stringify(reg));
+  reg2.labels.push({ label_id: "dashboard_geschutzt", name: "Dashboard geschützt" });
+  reg2.devices[0].labels = ["dashboard_geschutzt"];
+  reg2.devices[1].labels = ["dashboard_timer", "dashboard_geschutzt"];
+  const list = listDevices(reg2, states, {}, reg2.labels);
+  const by = (id) => list.filter((d) => d.id === id)[0];
+  assert.equal(by("switch.tv").behavior, "normal");
+  assert.equal(by("switch.tv").protected, true);
+  assert.equal(by("switch.heater").behavior, "timer");
+  assert.equal(by("switch.heater").protected, true);
+  assert.equal(by("switch.valve").protected, false);
+});
+
+test("Anzeige auf der Raumkachel: aus, wenn an, immer", () => {
+  assert.equal(tileMode(undefined), "on");
+  assert.equal(tileMode({ tile: false }), "off");
+  assert.equal(tileMode({ tile: "off" }), "off");
+  assert.equal(tileMode({ tile: "always" }), "always");
+  assert.equal(tileMode({ tile: true }), "on");
+});

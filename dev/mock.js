@@ -55,7 +55,7 @@ const DEV = {
   pflanzenlampe: ["Pflanzenlampe", "gewachshaus", ["dashboard_zeitplan"]],
   bewasserung: ["Bewässerung", "gewachshaus", []],
   zwischenstecker: ["Zwischenstecker", "ankleide", ["dashboard_aus"]],
-  schreibtisch: ["Schreibtisch", "buro", []],
+  schreibtisch: ["Schreibtisch", "buro", ["dashboard_geschutzt"]],
   router: ["Router", "esszimmer", ["dashboard_geschutzt"]],
   bad_decke: ["Bad Decke", "bad", []],
   wohnzimmer_stehlampe: ["Wohnzimmer Stehlampe", "wohnzimmer", []],
@@ -81,7 +81,7 @@ let settings = {
   devices: {
     d_fernseher: { standby: { enabled: true, off: 2, standby: 15 } },
     d_pflanzenlampe: { plan: { entity_id: "switch.pflanzenlampe", on: "06:00", hours: 16, active: true } },
-    d_schreibtisch: { warn_hours: 2 }
+    d_schreibtisch: { warn_hours: 2, tile: "always" }
   }
 };
 let timers = { "switch.heizlufter": { end: new Date(now + 18 * 60e3).toISOString(), minutes: 30 } };

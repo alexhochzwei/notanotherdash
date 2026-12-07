@@ -25,6 +25,7 @@ import {
   deviceState,
   fmtMin,
   shortName,
+  tileMode,
   openWindows,
   healthIssues,
   ago,
@@ -48,6 +49,11 @@ function lineColor(transport) {
 }
 
 /** Schwarz oder Weiß, je nachdem was auf der Hintergrundfarbe besser lesbar ist. */
+/** Leistung kurz: „84 W“, „1,9 kW“. */
+function fmtW(w) {
+  return w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : fmtNum(w, w < 10 ? 1 : 0) + " W";
+}
+
 function textOn(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
   if (!m) return "#141012";
@@ -346,15 +352,18 @@ class NotAnotherDashPanel extends HTMLElement {
     }
   }
 
-  /** Laufende Geräte, die auf Kacheln und im Chip zählen: an (nicht Standby), nicht geschützt oder nur Anzeige. */
-  _activeDevices(room) {
+  /**
+   * Geräte für Raumkachel und Chip, je nach Anzeige des Geräts: „Wenn an“ nur laufend (nicht Standby),
+   * „Immer“ auch aus. Mit onlyActive nur die laufenden (für die Zählung im Chip).
+   */
+  _activeDevices(room, onlyActive) {
     const all = (this._model && this._model.devices) || {};
     const ids = room ? room.devices || [] : Object.keys(all);
     return ids
       .map((id) => all[id])
-      .filter((d) => d && d.behavior !== "protected" && d.behavior !== "display" && this._devCfg(d.key).tile !== false)
-      .map((d) => ({ dev: d, ds: deviceState(d, this._hass.states, this._devCfg(d.key), this._timers[d.id], Date.now()) }))
-      .filter((x) => x.ds.active);
+      .filter((d) => d && tileMode(this._devCfg(d.key)) !== "off")
+      .map((d) => ({ dev: d, always: tileMode(this._devCfg(d.key)) === "always", ds: deviceState(d, this._hass.states, this._devCfg(d.key), this._timers[d.id], Date.now()) }))
+      .filter((x) => x.ds.active || (x.always && !onlyActive));
   }
 
   _weatherEntity() {
@@ -797,13 +806,22 @@ class NotAnotherDashPanel extends HTMLElement {
     if (s.windowsOpen) pills.push('<span class="pill alert">' + icon("window") + (s.windowsOpen > 1 ? s.windowsOpen + " Fenster" : "Fenster") + "</span>");
     if (s.lightsOn) pills.push('<span class="pill light">' + icon("bulb") + s.lightsOn + "/" + s.lightsTotal + "</span>");
     const act = this._activeDevices(room);
-    if (act.length === 1) {
-      const x = act[0];
-      pills.push(
-        '<span class="pill ' + (x.dev.icon === "heater" ? "heat" : "light") + '">' + icon(x.ds.left != null ? "timer" : x.dev.icon) +
-          esc(shortName(x.dev.name, room.name)) + (x.ds.left != null ? " " + fmtMin(x.ds.left) : "") + "</span>"
+    const devPill = (x) => {
+      const name = esc(shortName(x.dev.name, room.name));
+      let extra = "";
+      if (x.ds.left != null) extra = " " + fmtMin(x.ds.left);
+      else if (x.always) extra = x.ds.state === "unavailable" ? " offline" : !x.ds.on ? " aus" : x.ds.state === "standby" ? " Standby" : x.ds.w != null ? " " + fmtW(x.ds.w) : "";
+      const cls = !x.ds.active ? "" : x.dev.icon === "heater" ? "heat" : "light";
+      // Wert vor dem Namen: Wird es eng, kürzt die Kachel den Namen, nicht die Leistung.
+      return (
+        '<span class="pill dev ' + cls + '">' + icon(x.ds.left != null ? "timer" : x.dev.protected ? "lock" : x.dev.icon) +
+        (extra ? "<b>" + extra.trim() + "</b>" : "") + '<span class="pn">' + name + "</span></span>"
       );
-    } else if (act.length > 1) pills.push('<span class="pill light">' + icon("plug") + act.length + " Geräte</span>");
+    };
+    // Bis zu zwei Geräte einzeln, mehr zusammengefasst (Geräte mit „Immer“ zuerst).
+    act.sort((a, b) => b.always - a.always);
+    if (act.length <= 2) act.forEach((x) => pills.push(devPill(x)));
+    else pills.push(devPill(act[0]), '<span class="pill light">' + icon("plug") + "+" + (act.length - 1) + "</span>");
     if (s.cover) pills.push('<span class="pill">' + icon("shade") + esc(s.cover) + "</span>");
     if (s.presence) pills.push('<span class="pill">' + icon("person") + esc(s.presence) + "</span>");
     if (s.cameras && pills.length < 3) pills.push('<span class="pill">' + icon("camera") + "Kamera</span>");
@@ -826,7 +844,7 @@ class NotAnotherDashPanel extends HTMLElement {
     const t = totals(Object.keys(rooms).map((rid) => roomSummary(rooms[rid], this._hass.states, Date.now())));
     let devices = "";
     if (Object.keys(this._model.devices || {}).length) {
-      const act = this._activeDevices();
+      const act = this._activeDevices(null, true);
       const w = act.reduce((a, x) => a + (x.ds.w || 0), 0);
       devices = this._chip("plug", "#f2a65a", "Geräte", act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : ""));
     }
