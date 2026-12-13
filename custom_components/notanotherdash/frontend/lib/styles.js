@@ -223,6 +223,17 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .escatter{display:flex;flex-direction:column;gap:6px}
 .escatter svg{margin-top:6px}
 .tk{font-size:10.5px;fill:var(--ink3)}
+.eschema{margin-bottom:14px}
+.schema{display:block;margin:4px auto 0;max-width:780px}
+.schema .sl{font-size:15px;font-weight:500;fill:var(--ink)}
+.schema .ss{font-size:12.5px;fill:var(--ink2)}
+.schema .sv{font-size:14px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}
+.schema .sfl{animation:nadflow 1.4s linear infinite}
+.schema .sfr{animation:nadflow 1.4s linear infinite}
+.schema .sflame{animation:nadflick 1.8s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes nadflow{to{stroke-dashoffset:-20}}
+@keyframes nadflick{0%,100%{transform:scale(1)}50%{transform:scale(1.06,.96)}}
+@media (prefers-reduced-motion:reduce){.schema .sfl,.schema .sfr,.schema .sflame{animation:none}}
 .estats{margin-top:auto;display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:rgba(245,238,233,.85);font-variant-numeric:tabular-nums}
 .estats div{display:flex;gap:12px}
 .estats div span:first-child{flex:none}
@@ -595,6 +606,10 @@ button.chip:active{background:rgba(255,255,255,.12)}
 
 /* ---------- Handy (schmaler als 600 px): eine Spalte, Leiste unten über die ganze Breite ---------- */
 @media (max-width: 600px){
+.schema .sl{font-size:19px}
+.schema .ss{font-size:16px}
+.schema .sv{font-size:16px}
+.eschema .card{padding-left:10px;padding-right:10px}
 /* Sichere Bereiche (Statusleiste, Dynamic Island, Home-Balken); HA setzt viewport-fit=cover. */
 :host{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--dockb:max(8px,calc(var(--sab) - 10px))}
 .home{display:block;position:relative;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:var(--sat) solid transparent}

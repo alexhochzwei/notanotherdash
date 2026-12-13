@@ -23,6 +23,8 @@ import {
   mean,
   thirdsTop
 } from "./burnercalc.js";
+import { schemaSvg } from "./schema.js";
+import { CIRCUITS } from "./circuits.js";
 
 const MIN = 60000;
 const HOUR = 3600000;
@@ -196,12 +198,32 @@ export class BurnerTab {
         " kW). Er läuft deshalb in Mindestlast und taktet: " + fmtNum(tStarts, 0) + " Läufe à ca. " + fmtNum(median(runMin), 0) + " min.";
 
     return (
+      '<div class="erow one eschema"><div class="card">' + this.schema(st, now) + "</div></div>" +
       kpis +
       '<div class="erow one"><div class="card">' + this.timeline(todayRuns, tRow, now, minKw, maxKw, !!st.dhw_flow_entity) + (hint ? '<div class="cap" style="margin-top:10px">' + hint + "</div>" : "") + "</div></div>" +
       '<div class="erow"><div class="card">' + this.cycleChart(days, tRow) + "</div>" +
       '<div class="card">' + this.lengths(closed.filter((r) => r.start >= fromRaw), runs) + "</div></div>" +
       '<div class="erow"><div class="card">' + this.powerChart(days, tRow, minKw, factor, unit) + "</div>" +
       '<div class="card">' + this.efficiency(last7, ctx, runs, dew, factor) + "</div></div>"
+    );
+  }
+
+  /** Anlagenschema: Kessel, Brenner und die Heizkreise mit Live-Werten. */
+  schema(st, now) {
+    const states = this.hass.states;
+    const live = (id) => (id && states[id] ? num(states[id].state) : null);
+    const b = states[st.burner_entity];
+    const burner = b && (b.state === "on" || b.state === "off") ? b.state === "on" : null;
+    const changed = b ? Date.parse(b.last_changed) : NaN;
+    const circuits = CIRCUITS.filter((c) => st[c.flow] || st[c.ret]).map((c) => ({ name: c.name, color: c.color, flow: live(st[c.flow]), ret: live(st[c.ret]) }));
+    return (
+      '<div class="chead"><div class="ctitle">Anlage jetzt</div></div>' +
+      schemaSvg({
+        burner: burner,
+        burnerMs: burner != null && isFinite(changed) ? now - changed : null,
+        outdoor: live(st.outdoor_temp_entity || st.energy_temp_entity),
+        circuits: circuits
+      })
     );
   }
 
