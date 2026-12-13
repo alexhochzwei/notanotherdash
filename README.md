@@ -70,6 +70,8 @@ Unter 600 px Breite stellt sich das Dashboard automatisch auf eine Spalte um (z.
 
 Einstellungen → „Gas & Brenner“. Dann hat „Gas – Analyse“ zwei Tabs: **Brenner** und **Modell** (bisherige Analyse).
 
+Oben im Tab **Brenner** steht das **Anlagenschema** („Anlage jetzt“): Kessel mit Brennerstatus (an/aus, seit wann), je Heizkreis Vor- und Rücklauf als Rohre mit Live-Werten, Spreizung und „in Betrieb“/„steht“, dazu die Außentemperatur. Die Rohrfarbe folgt der Temperatur (blau kühl, orange lauwarm, rot heiß); bei messbarer Spreizung (ab 0,5 K) läuft ein Fluss durch die Rohre. Ohne eingetragene Heizkreise zeigt es nur den Kessel.
+
 - **Brenner an** (Pflicht): `binary_sensor`, der an ist, solange der Brenner läuft. Daraus kommen Starts, Lauf- und Pausenlängen und der Zeitstrahl (Rohdaten des Recorders, ca. 10 Tage).
 - **Brennerstarts heute / Brennerlaufzeit heute** (optional): Helfer, die um Mitternacht auf 0 springen, mit Langzeitstatistik. Für den Verlauf über 30 Tage. Die erste Stunde jedes Tages wird übergangen, weil sie noch den Endstand des Vortags enthält.
 - **Energie je Einheit Gas** (kWh/m³), **kleinste und größte Brennerleistung** (kW, Typenschild): Leistung je Lauf, Modulationsbereich und der Hinweis, wenn der Bedarf unter der Mindestleistung liegt. Die Leistung je Lauf kommt aus den Zählerschritten im Lauf, daher braucht der Gaszähler Rohwerte je Impuls.
