@@ -76,6 +76,18 @@ Einstellungen → „Gas & Brenner“. Dann hat „Gas – Analyse“ zwei Tabs:
 - **Kesselrücklauf** (optional, mit **Taupunkt**, Standard 55 °C): Brennwertnutzung = Anteil der Brennzeit mit Rücklauf unter dem Taupunkt.
 - **Speicherladeleitung** (optional): Ein Lauf zählt als Warmwasser, wenn die Leitung währenddessen um mindestens 10 K wärmer wird. Dann zeigt der Zeitstrahl Warmwasser getrennt und die Effizienz den Warmwasseranteil am Gas.
 
+### Heizkreise einrichten
+
+Einstellungen → „Gas & Brenner“ → „Heizkreise“: je Kreis (A, B) einen Fühler für Vor- und Rücklauf. Dann hat „Gas – Analyse“ den Tab **Heizkreise**:
+
+- **Jetzt und Ø 7 Tage**: Vorlauf, Rücklauf und Spreizung (Vorlauf − Rücklauf) je Kreis.
+- **Vor- und Rücklauf heute** mit den Brennerläufen im Hintergrund (wenn „Brenner an“ eingerichtet ist).
+- **Spreizung je Tag** (30 Tage): Eine dauerhaft kleine Spreizung heißt viel Durchfluss für wenig Wärme (Pumpenstufe, hydraulischer Abgleich), eine große wenig Durchfluss.
+- **Heizkurve (gemessen)**: Stundenmittel des Vorlaufs gegen die Außentemperatur mit Ausgleichsgerade; daraus Vorlauf bei 0 °C und −10 °C und die Steigung.
+- **Auswertung**: Vorlauf und Spreizung bei laufendem und stehendem Brenner, Anteil Rücklauf unter dem Taupunkt.
+
+Gezählt werden nur Zeiten mit Betrieb (Spreizung ab 0,5 K). Die Fühler brauchen eine Langzeitstatistik (`state_class: measurement`); die Werte kommen aus der Statistik des Recorders (5 Minuten für 7 Tage, Stunden für 30 Tage).
+
 ### Roborock einrichten
 
 Für die interaktive Karte die Integration [Roborock Custom Map](https://github.com/Python-roborock/RoborockCustomMap) installieren (HACS, benutzerdefiniertes Repository). Sie liefert eine Bild-Entität (`image.…_custom`) mit Kalibrierungspunkten und Raumumrissen; das Dashboard findet sie automatisch und legt die Raumnamen auf die Karte. Antippen wählt Räume aus.

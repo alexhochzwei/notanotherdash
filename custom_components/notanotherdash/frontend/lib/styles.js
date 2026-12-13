@@ -244,6 +244,8 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .ebars .chead .cap{margin-left:auto}
 .ebars .chead .cap + .emore{margin-left:12px}.erow.one{grid-template-columns:minmax(0,1fr)}
 .erow.half{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.ccols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 28px;margin-top:12px}
+.ccol{display:flex;flex-direction:column}
 .yax.s{height:130px}
 .chead .leg + .emore{margin-left:14px}
 .emore{margin-left:auto;display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 10px 0 14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit;font-family:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
@@ -477,6 +479,8 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 /* ---------- Einstellungen (wie die iPad-Einstellungen: Seitenleiste, gruppierte Listen) ---------- */
 .settings.open{display:flex}
 .ssb{width:320px;flex:none;height:100%;box-sizing:border-box;padding:16px 16px 20px;background:#151113;border-right:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:12px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ssbhd{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex:none}
+.sdone{display:none;border:0;background:none;color:#5aa2ff;font-size:16.5px;font-weight:600;padding:6px 6px;cursor:pointer}
 .ssbtitle{font-size:30px;font-weight:600;letter-spacing:-.01em;padding:6px 6px 0}
 .ssearch{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border-radius:11px;background:rgba(255,255,255,.08);color:var(--ink3);flex:none}
 .ssearch .ic{width:17px;height:17px}
@@ -499,6 +503,11 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .stile.lg .ic{width:23px;height:23px}
 .stile.xl{width:64px;height:64px;border-radius:15px}
 .stile.xl .ic{width:36px;height:36px}
+.igal{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:4px;padding:10px}
+.igi{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 2px 7px;border:0;border-radius:12px;background:none;color:var(--ink2);font:inherit;font-size:11.5px;line-height:1.2;text-align:center;cursor:pointer;min-width:0}
+.igi span{max-width:100%;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+.igi:active{background:rgba(255,255,255,.06)}
+.igi.on{color:var(--ink);font-weight:600}
 .spn{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
 .snb{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:56px;padding:0 20px;flex:none}
 .snbt{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px}
@@ -682,6 +691,8 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .sitem.on:before{display:block}
 .snb{padding:var(--sat) 12px 0;height:calc(52px + var(--sat))}
 .sback.mob{display:inline-flex}
+.sdone{display:block;align-self:flex-start}
+.igal{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 6px}
 .snbt{max-width:180px}
 .spbody{padding:6px 16px calc(32px + var(--sab))}
 .settings .row{flex-wrap:wrap}

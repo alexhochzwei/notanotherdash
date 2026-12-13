@@ -84,12 +84,16 @@ async def main():
         await shot("handy_uebersicht", 600)
         await ev("P._openSettings()")
         await shot("handy_einstellungen")
+        # Auf der Liste schließt „Fertig“ oben rechts die Einstellungen.
+        await ev("r.querySelector('[data-sdone]').click()")
+        closed = await ev("return !r.querySelector('.settings').classList.contains('open')")
+        await ev("P._openSettings()")
         await ev("r.querySelector('[data-page=\"energy\"]').click()")
         await shot("handy_energie")
         await ev("r.querySelector('.done').click(); r.querySelector('.tile[data-room=\"gewachshaus\"]').click()")
         await shot("handy_raum")
         motion = await ev("P._roomView.close(); return r.querySelector('.tile[data-room=\"flur\"]').textContent")
-        print(json.dumps({"restart": restart_text, "hints": hints[:200], "patches": patches, "full_saves": saves, "flur": motion}, ensure_ascii=False, indent=1))
+        print(json.dumps({"settings_closed": closed, "restart": restart_text, "hints": hints[:200], "patches": patches, "full_saves": saves, "flur": motion}, ensure_ascii=False, indent=1))
         print("\n".join(errs) or "keine Konsolenfehler")
         await b.close()
 
