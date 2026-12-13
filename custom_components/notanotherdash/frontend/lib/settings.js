@@ -231,6 +231,14 @@ class Settings {
           this._entRow("boiler_return_entity", "Kesselrücklauf", "Für die Brennwertnutzung", tempOnly) +
             this._numRow("condensing_temp", "Taupunkt", "Leer = 55 °C", "°C") +
             this._entRow("dhw_flow_entity", "Speicherladeleitung", "Warmwasser-Läufe erkennen (+10 K)", tempOnly)
+        ) +
+        this._sec(
+          "Heizkreise",
+          this._entRow("circuit_a_flow_entity", "Heizkreis A · Vorlauf", "", tempOnly) +
+            this._entRow("circuit_a_return_entity", "Heizkreis A · Rücklauf", "", tempOnly) +
+            this._entRow("circuit_b_flow_entity", "Heizkreis B · Vorlauf", "", tempOnly) +
+            this._entRow("circuit_b_return_entity", "Heizkreis B · Rücklauf", "", tempOnly),
+          "Für den Tab „Heizkreise“ in der Gas-Analyse: Spreizung, gemessene Heizkurve und Bezug zum Brenner. Je Kreis Vor- und Rücklauf wählen; die Fühler brauchen eine Langzeitstatistik (state_class: measurement)."
         )
       );
     }
@@ -352,12 +360,17 @@ class Settings {
         '<div class="row"><div class="t">Name</div><input class="tinput" data-devname="1" value="' + esc(dev.name) + '" aria-label="Name"></div>' +
           '<div class="row"><div class="t">Raum</div><select class="ent" data-devarea="1" aria-label="Raum"><option value="">– ohne Raum –</option>' +
           areas.map((a) => '<option value="' + esc(a.area_id) + '"' + (a.area_id === dev.area ? " selected" : "") + ">" + esc(a.name) + "</option>").join("") +
-          "</select></div>" +
-          '<div class="row"><div class="t">Symbol</div><select class="ent" data-devicon="1" aria-label="Symbol">' +
-          DEVICE_ICONS.map((i) => '<option value="' + i[0] + '"' + (i[0] === dev.icon ? " selected" : "") + ">" + i[1] + "</option>").join("") +
           "</select></div>",
         dev.device ? "Name und Raum werden direkt in Home Assistant geändert." : ""
       ) +
+      // Symbolgalerie statt Auswahlliste: antippen übernimmt sofort.
+      '<div class="sec"><div class="shdr">Symbol</div><div class="group igal" lang="de" role="radiogroup" aria-label="Symbol">' +
+      DEVICE_ICONS.map(
+        (i) =>
+          '<button class="igi' + (i[0] === dev.icon ? " on" : "") + '" data-devicon="' + i[0] + '" role="radio" aria-checked="' + (i[0] === dev.icon) + '" aria-label="' + esc(i[1]) + '">' +
+          this._tileIcon(i[0], i[0] === dev.icon ? "#2f7cf6" : "rgba(255,255,255,.1)", "lg") + "<span>" + esc(i[1]) + "</span></button>"
+      ).join("") +
+      "</div></div>" +
       this._sec(
         "Verhalten",
         BEHAVIORS.map(
@@ -556,7 +569,7 @@ class Settings {
     }
     const side =
       '<div class="ssb">' +
-      '<div class="ssbtitle">Einstellungen</div>' +
+      '<div class="ssbhd"><div class="ssbtitle">Einstellungen</div><button class="sdone" data-sdone="1">Fertig</button></div>' +
       '<label class="ssearch">' + icon("search") + '<input type="search" placeholder="Suchen" aria-label="Einstellungen durchsuchen" value="' + esc(this._sQuery || "") + '"></label>' +
       '<button class="sabout' + (this._tab === "about" && !query ? " on" : "") + '" data-page="about"><span class="sapp">' + icon("home") + '</span><div><div class="t">notanotherdash</div><div class="d">Home Assistant · verbunden</div></div>' + icon("chev") + "</button>" +
       pages
@@ -612,6 +625,8 @@ class Settings {
     const all = (sel) => Array.prototype.slice.call(el.querySelectorAll(sel));
     const st = () => this._settings;
     el.querySelector(".done").onclick = () => this._closeSettings();
+    // Telefon: Auf der Liste ist die rechte Hälfte mit „Fertig“ ausgeblendet, daher ein eigener Knopf.
+    el.querySelector("[data-sdone]").onclick = () => this._closeSettings();
     const search = el.querySelector(".ssb .ssearch input");
     search.oninput = () => {
       this._sQuery = search.value;
@@ -742,7 +757,10 @@ class Settings {
       if (v && v !== detail.name) this._updateDevice(detail, { name_by_user: v });
     }));
     all("[data-devarea]").forEach((s) => (s.onchange = () => this._updateDevice(detail, { area_id: s.value || null })));
-    all("[data-devicon]").forEach((s) => (s.onchange = () => setCfg({ icon: s.value })));
+    all("[data-devicon]").forEach((b) => (b.onclick = () => {
+      const v = b.getAttribute("data-devicon");
+      if (v !== detail.icon) setCfg({ icon: v });
+    }));
     all("[data-behavior]").forEach((b) => (b.onclick = () => {
       const k = b.getAttribute("data-behavior");
       if (k !== detail.behavior) this._setBehavior(detail, k);

@@ -7,7 +7,8 @@ import { esc, localMidnight as midnight, statStart as startOf } from "./util.js"
 import { fmtNum, deviceState, fmtEuro, meterParents } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
-import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
+import { CircuitTab } from "./circuits.js";
+import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
 
 const DAYS = 365; // Lernfenster fürs Modell
 const HALF_LIFE_DAYS = 21; // Gewichtung: ein Tag zählt nach 3 Wochen noch halb
@@ -18,6 +19,13 @@ const COLORS = { el: "#2f9e7e", gas: "#e0683a" };
 const PART_COLORS = ["#e0683a", "#f2a65a", "#c9a6ff", "#5a86e8", "#2f9e7e", "#d47fa6", "#a9c6ff", "#8c8c8c"];
 
 /** Lesbarer Name aus friendly_name: Zusätze wie „Energy“ oder „VT“ entfernen. */
+/** Beschriftung einer senkrechten Achse von oben nach unten: n Schritte, also n + 1 Werte. */
+function axisLabels(n, label) {
+  let out = "";
+  for (let k = n; k >= 0; k--) out += "<span>" + label(k) + "</span>";
+  return out;
+}
+
 function partName(st, id) {
   let n = (st && st.attributes && st.attributes.friendly_name) || id;
   n = n.replace(/\b(energy|energie|verbrauch)\b/gi, "").replace(/\bVT\b/g, "").replace(/^\s*Heizung\s+/i, "").replace(/[_]+/g, " ").replace(/\s{2,}/g, " ").trim();
@@ -39,10 +47,11 @@ export class EnergyView {
     this.data = null;
     this.hover = null; // Index des Tages im Gasdiagramm
     this.detail = null; // "el" | "gas"
-    this.gasTab = "burner"; // Tab in „Gas – Analyse“: "burner" | "model"
+    this.gasTab = "burner"; // Tab in „Gas – Analyse“: "burner" | "circuits" | "model"
     this.loading = false;
     this.chartDays = CHART_DAYS;
     this.burner = new BurnerTab(this);
+    this.circuits = new CircuitTab(this);
     this.devSort = "now";
     this.visible = false;
   }
@@ -228,11 +237,37 @@ export class EnergyView {
     };
     this.render();
     if (this.showsBurner()) this.burner.ensure(true);
+    if (this.showsCircuits()) this.circuits.ensure(true);
+  }
+
+  /** Tabs der Gas-Analyse, je nach Einrichtung: [[key, Titel]]; nur „Modell“ heißt ohne Tabs. */
+  gasTabs() {
+    const t = [];
+    if (this.burner.enabled()) t.push(["burner", "Brenner"]);
+    if (this.circuits.enabled()) t.push(["circuits", "Heizkreise"]);
+    t.push(["model", "Modell"]);
+    return t;
+  }
+
+  /** Gewählter Tab der Gas-Analyse; ein nicht (mehr) vorhandener fällt auf den ersten zurück. */
+  activeGasTab() {
+    const t = this.gasTabs();
+    return t.some((x) => x[0] === this.gasTab) ? this.gasTab : t[0][0];
   }
 
   /** Brenner-Tab sichtbar: Gas-Analyse offen, Brenner eingerichtet und Tab gewählt. */
   showsBurner() {
-    return this.detail === "gas" && this.gasTab === "burner" && this.burner.enabled();
+    return this.detail === "gas" && this.activeGasTab() === "burner";
+  }
+
+  showsCircuits() {
+    return this.detail === "gas" && this.activeGasTab() === "circuits";
+  }
+
+  /** Daten des sichtbaren Tabs laden, wenn nötig. */
+  ensureGasTab() {
+    if (this.showsBurner()) this.burner.ensure(false);
+    if (this.showsCircuits()) this.circuits.ensure(false);
   }
 
   /** Summe je Teilzähler: heute bzw. über alle geladenen Tage. */
@@ -570,19 +605,22 @@ export class EnergyView {
   }
 
   gasDetail(past, model, unit, gasToday, meters, now) {
-    // Mit eingerichtetem Brenner zwei Tabs: „Brenner“ und „Modell“ (die bisherige Analyse).
-    if (this.burner.enabled()) {
-      const tab = this.gasTab === "model" ? "model" : "burner";
+    // Mit eingerichtetem Brenner bzw. Heizkreisen Tabs: „Brenner“, „Heizkreise“, „Modell“ (die bisherige Analyse).
+    const list = this.gasTabs();
+    if (list.length > 1) {
+      const tab = this.activeGasTab();
       const tabs =
         '<div class="etabs" role="tablist">' +
-        [["burner", "Brenner"], ["model", "Modell"]]
+        list
           .map((t) => '<button role="tab" aria-selected="' + (tab === t[0]) + '" class="etab' + (tab === t[0] ? " on" : "") + '" data-gtab="' + t[0] + '">' + t[1] + "</button>")
           .join("") +
         "</div>";
       const body =
         tab === "burner"
           ? this.burner.render({ rows: past, model: model, unit: unit, gasToday: gasToday, now: now })
-          : this.gasModelBody(past, model, unit, gasToday, meters, now);
+          : tab === "circuits"
+            ? this.circuits.render({ now: now })
+            : this.gasModelBody(past, model, unit, gasToday, meters, now);
       return this.detailShell("Gas – Analyse", body, tabs);
     }
     return this.detailShell("Gas – Analyse", this.gasModelBody(past, model, unit, gasToday, meters, now));
@@ -643,8 +681,11 @@ export class EnergyView {
     const n = Math.max(rows.length, 1);
     const slot = W / n;
     const bw = Math.max(2, slot - 5);
-    // Vier gleiche, runde Schritte für die Gitterlinien.
-    const maxV = 4 * niceMax(Math.max.apply(null, rows.map((r) => Math.max(r.gas, expected(model, r.hdd) || 0)).concat([1, todayFc || 0])) / 4);
+    // Obergrenze nach dem höchsten Wert im Zeitraum, in geraden Schritten (meist 5 m³).
+    const ax = gasAxis(Math.max.apply(null, rows.map((r) => Math.max(r.gas, expected(model, r.hdd) || 0)).concat([0, todayFc || 0])));
+    const maxV = ax.max;
+    const steps = [];
+    for (let k = 1; k < ax.n; k++) steps.push(k / ax.n);
     const base = H - 1;
     const gy = (v) => base - (v / maxV) * (H - 8);
     let bars = "";
@@ -670,7 +711,7 @@ export class EnergyView {
       const all = temps.map((r) => r.temp).concat(tToday.map((p) => p[1]));
       tMin = Math.floor(Math.min.apply(null, all) - 1);
       tMax = Math.ceil(Math.max.apply(null, all) + 1);
-      while ((tMax - tMin) % 4) tMax += 1;
+      while ((tMax - tMin) % ax.n) tMax += 1;
       ty = (t) => base - ((t - tMin) / (tMax - tMin)) * (H - 8);
       rows.forEach((r, i) => {
         if (r.temp == null) return;
@@ -679,7 +720,7 @@ export class EnergyView {
     }
     const hi = this.hover != null && rows[this.hover] ? this.hover : null;
     const hiBar = hi != null ? "M" + (hi * slot).toFixed(1) + " 0 h" + slot.toFixed(1) + " v" + H + " h" + (-slot).toFixed(1) + " Z" : "";
-    const grid = [0.25, 0.5, 0.75].map((f) => "M0 " + (base - f * (H - 8)).toFixed(1) + " H" + W).join(" ");
+    const grid = steps.map((f) => "M0 " + (base - f * (H - 8)).toFixed(1) + " H" + W).join(" ");
     let tip = "";
     if (hi != null) {
       const r = rows[hi];
@@ -713,7 +754,7 @@ export class EnergyView {
       (temps.length ? '<span><i class="tln"></i>Außen, Tagesmittel</span>' : "") + "</div>" +
       (analyse ? '<button class="emore" data-detail="gas">Analyse' + icon("chev") + "</button>" : "") + "</div>" +
       '<div class="gplot"><div class="gdays">' +
-      '<div class="plot"><div class="yax"><span>' + fmtNum(maxV, 0) + "</span><span>" + fmtNum(maxV * 0.75, 0) + "</span><span>" + fmtNum(maxV * 0.5, 0) + "</span><span>" + fmtNum(maxV * 0.25, 0) + "</span><span>0</span></div>" +
+      '<div class="plot"><div class="yax">' + axisLabels(ax.n, (k) => fmtNum(k * ax.step, 0)) + "</div>" +
       '<div class="pwrap"><svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Gasverbrauch und Außentemperatur der letzten Tage">' +
       '<path d="' + grid + '" stroke="rgba(245,238,233,.08)" vector-effect="non-scaling-stroke"/>' +
       '<path d="M0 ' + base + " H" + W + '" stroke="rgba(245,238,233,.25)" vector-effect="non-scaling-stroke"/>' +
@@ -726,7 +767,7 @@ export class EnergyView {
       "</svg>" +
       '<div class="hov">' + rows.map((r, i) => '<span data-day="' + i + '"></span>').join("") + "</div>" + tip + "</div>" +
       (temps.length
-        ? '<div class="yax r"><span>' + tMax + "°</span><span>" + Math.round(tMin + (tMax - tMin) * 0.75) + "°</span><span>" + Math.round((tMin + tMax) / 2) + "°</span><span>" + Math.round(tMin + (tMax - tMin) * 0.25) + "°</span><span>" + tMin + "°</span></div>"
+        ? '<div class="yax r">' + axisLabels(ax.n, (k) => tMin + ((tMax - tMin) / ax.n) * k + "°") + "</div>"
         : "") +
       "</div>" +
       '<div class="xax' + (temps.length ? " tr" : "") + '"><span>' + first + "</span><span>" + mid + "</span><span>heute</span></div></div>" +
@@ -818,14 +859,14 @@ export class EnergyView {
         this.detail = b.getAttribute("data-detail");
         this.hover = null;
         this.render();
-        if (this.showsBurner()) this.burner.ensure(false);
+        this.ensureGasTab();
       };
     });
     Array.prototype.forEach.call(el.querySelectorAll("[data-gtab]"), (b) => {
       b.onclick = () => {
         this.gasTab = b.getAttribute("data-gtab");
         this.render();
-        if (this.showsBurner()) this.burner.ensure(false);
+        this.ensureGasTab();
       };
     });
     Array.prototype.forEach.call(el.querySelectorAll("[data-closedetail]"), (b) => {

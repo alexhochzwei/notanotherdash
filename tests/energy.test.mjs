@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hdd, dailyRows, regression, expected, forecastSum, monthTotals, sumChange, niceMax } from "../custom_components/notanotherdash/frontend/lib/energycalc.js";
+import { hdd, dailyRows, regression, expected, forecastSum, monthTotals, sumChange, niceMax, gasAxis } from "../custom_components/notanotherdash/frontend/lib/energycalc.js";
 import { parseRooms, hoursLeft } from "../custom_components/notanotherdash/frontend/lib/vacuum.js";
 
 const day = (n) => new Date(2026, 10, n).getTime();
@@ -56,6 +56,16 @@ test("Hilfsfunktionen", () => {
   assert.equal(sumChange([{ change: 1.5 }, { change: -1 }, { change: null }, { change: 2 }]), 3.5);
   assert.equal(niceMax(43), 50);
   assert.equal(niceMax(0.7), 1);
+});
+
+test("Gasachse: höchster Wert, gerade Schritte", () => {
+  assert.deepEqual(gasAxis(22), { max: 25, step: 5, n: 5 });
+  assert.deepEqual(gasAxis(25), { max: 25, step: 5, n: 5 });
+  assert.deepEqual(gasAxis(11), { max: 15, step: 5, n: 3 });
+  assert.deepEqual(gasAxis(7.3), { max: 8, step: 2, n: 4 });
+  assert.deepEqual(gasAxis(2.2), { max: 3, step: 1, n: 3 });
+  assert.deepEqual(gasAxis(43), { max: 50, step: 10, n: 5 });
+  assert.deepEqual(gasAxis(0), { max: 2, step: 1, n: 2 });
 });
 
 test("Roborock-Räume aus get_maps", () => {

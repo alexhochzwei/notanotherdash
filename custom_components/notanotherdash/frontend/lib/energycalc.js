@@ -193,6 +193,17 @@ export function niceMax(v) {
   return 10 * p;
 }
 
+/**
+ * Achse für den Gasverbrauch pro Tag: Obergrenze = höchster Wert, aufgerundet auf gerade Schritte
+ * (bis 4 → 1er, bis 10 → 2er, bis 40 → 5er, darüber 10er). Ergebnis: {max, step, n}.
+ */
+export function gasAxis(top) {
+  const v = top > 0 && isFinite(top) ? top : 1;
+  const step = v <= 4 ? 1 : v <= 10 ? 2 : v <= 40 ? 5 : 10;
+  const n = Math.max(2, Math.ceil(v / step - 1e-9));
+  return { max: n * step, step: step, n: n };
+}
+
 /** Säulen mit oben abgerundeten Ecken als ein Pfad. */
 export function barPath(x, y, w, baseY) {
   const h = baseY - y;

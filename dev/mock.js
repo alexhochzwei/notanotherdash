@@ -48,6 +48,13 @@ add("sensor.flur_melder_battery", 12, { device_class: "battery", unit_of_measure
 power("sensor.strom_leistung", 2310);
 energy("sensor.stromzahler", 23742);
 add("sensor.aussen_temperatur", 3.8, { device_class: "temperature", unit_of_measurement: "°C", state_class: "measurement", friendly_name: "Außentemperatur" });
+const temp = (id, v, name) => add(id, v, { device_class: "temperature", unit_of_measurement: "°C", state_class: "measurement", friendly_name: name });
+temp("sensor.hk_a_vorlauf", 38.4, "HK A Vorlauf");
+temp("sensor.hk_a_rucklauf", 34.1, "HK A Rücklauf");
+temp("sensor.hk_b_vorlauf", 52.6, "HK B Vorlauf");
+temp("sensor.hk_b_rucklauf", 41.9, "HK B Rücklauf");
+add("sensor.gaszahler", 8123.4, { device_class: "gas", unit_of_measurement: "m³", state_class: "total_increasing", friendly_name: "Gaszähler" });
+add("binary_sensor.brenner", "off", { friendly_name: "Brenner" });
 add("weather.home", "partlycloudy", { temperature: 4, friendly_name: "Zuhause" });
 
 const areas = ["wohnzimmer:Wohnzimmer", "bad:Bad", "buro:Büro", "esszimmer:Esszimmer", "flur:Flur", "technik:Technikraum", "gewachshaus:Gewächshaus", "ankleide:Ankleide"].map((x) => ({ area_id: x.split(":")[0], name: x.split(":")[1], floor_id: null, labels: [] }));
@@ -81,6 +88,12 @@ let settings = {
   power_entity: "sensor.strom_leistung",
   electricity_entity: "sensor.stromzahler",
   outdoor_temp_entity: "sensor.aussen_temperatur",
+  gas_entity: "sensor.gaszahler",
+  burner_entity: "binary_sensor.brenner",
+  circuit_a_flow_entity: "sensor.hk_a_vorlauf",
+  circuit_a_return_entity: "sensor.hk_a_rucklauf",
+  circuit_b_flow_entity: "sensor.hk_b_vorlauf",
+  circuit_b_return_entity: "sensor.hk_b_rucklauf",
   devices: {
     d_fernseher: { standby: { enabled: true, off: 2, standby: 15 } },
     d_pflanzenlampe: { plan: { entity_id: "switch.pflanzenlampe", on: "06:00", hours: 16, active: true } },
@@ -140,7 +153,26 @@ window.__hass = {
       }
       case "recorder/statistics_during_period": {
         const out = {};
-        (msg.statistic_ids || []).forEach((id, n) => { out[id] = []; for (let i = 0; i < 6; i++) out[id].push({ start: now - (5 - i) * 24 * H, change: (0.4 + i * 0.1) * (1 + (n % 3)) }); });
+        (msg.statistic_ids || []).forEach((id, n) => {
+          out[id] = [];
+          // Heizkreise und Außentemperatur: Zeitreihe je Periode (5 Minuten oder Stunde), Gas: Tagesänderungen.
+          const hk = /hk_([ab])_(vorlauf|rucklauf)/.exec(id);
+          if (hk || id === "sensor.aussen_temperatur") {
+            const step = msg.period === "5minute" ? 300e3 : H;
+            const t0 = Date.parse(msg.start_time);
+            for (let t = Math.ceil(t0 / step) * step; t < now; t += step) {
+              const out_t = 4 + 5 * Math.sin(t / (24 * H) * 2 * Math.PI) + 3 * Math.sin(t / (9 * 24 * H));
+              if (!hk) { out[id].push({ start: t, mean: out_t }); continue; }
+              const a = hk[1] === "a";
+              const flow = (a ? 33 : 48) - (a ? 0.6 : 1.1) * out_t + Math.sin(t / 1.7e6);
+              const on = Math.sin(t / 5.4e6) > -0.6;
+              const spread = on ? (a ? 4 : 11) + Math.sin(t / 3.1e6) : 0.1;
+              out[id].push({ start: t, mean: hk[2] === "vorlauf" ? flow : flow - spread });
+            }
+            return;
+          }
+          for (let i = 0; i < 6; i++) out[id].push({ start: now - (5 - i) * 24 * H, change: (0.4 + i * 0.1) * (1 + (n % 3)) });
+        });
         return ok(out);
       }
       default: return ok([]);

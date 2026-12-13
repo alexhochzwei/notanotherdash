@@ -617,7 +617,19 @@ export const DEVICE_ICONS = [
   ["bulb", "Lampe"],
   ["sun", "Pflanzenlicht"],
   ["drop", "Wasser"],
-  ["fan", "Ventilator"]
+  ["fan", "Ventilator"],
+  ["dehumid", "Entfeuchter"],
+  ["washer", "Waschmaschine"],
+  ["dryer", "Trockner"],
+  ["dish", "Spülmaschine"],
+  ["fridge", "Kühlschrank"],
+  ["coffee", "Kaffeemaschine"],
+  ["speaker", "Lautsprecher"],
+  ["gamepad", "Spielkonsole"],
+  ["printer", "Drucker"],
+  ["charger", "Ladegerät"],
+  ["pump", "Pumpe"],
+  ["camera", "Kamera"]
 ];
 
 const ENERGY_SKIP = /_(today|yesterday|month|week|year|returned|export|produced)$/;
@@ -636,6 +648,18 @@ export function behaviorLabels(labels) {
 function devIcon(name, cfg) {
   if (cfg && cfg.icon) return cfg.icon;
   const n = String(name || "").toLowerCase();
+  if (/entfeucht|dehumid/.test(n)) return "dehumid";
+  if (/trockn|dryer/.test(n)) return "dryer";
+  if (/waschmasch|washer|washing|\bwm\b/.test(n)) return "washer";
+  if (/sp[üu]lmasch|geschirr|dishwash/.test(n)) return "dish";
+  if (/k[üu]hl|gefrier|fridge|freezer/.test(n)) return "fridge";
+  if (/kaffee|coffee|espresso/.test(n)) return "coffee";
+  if (/lautspr|speaker|sonos|homepod|\becho\b/.test(n)) return "speaker";
+  if (/konsole|playstation|\bps[45]\b|xbox|console/.test(n)) return "gamepad";
+  if (/drucker|printer/.test(n)) return "printer";
+  if (/ladeger|charger|akku/.test(n)) return "charger";
+  if (/pumpe|\bpump/.test(n)) return "pump";
+  if (/kamera|camera/.test(n)) return "camera";
   if (/\btv\b|fernseh/.test(n)) return "tv";
   if (/server|pve|nas\b/.test(n)) return "server";
   if (/router|modem|switch\b/.test(n)) return "router";
