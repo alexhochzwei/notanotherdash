@@ -35,3 +35,29 @@ export function local(key, value) {
   }
   return value;
 }
+
+/** Bildlaufbereiche, deren Position ein Neuaufbau mit innerHTML behalten soll. */
+const SCROLLERS = ".edbody,.vside,.sright,.rooms,.spbody,.home,.spage,.detail,.cons,.vlist";
+
+/**
+ * Inhalt neu setzen, ohne dass Bildlaufbereiche nach oben springen (Aktualisierung bei neuen Daten).
+ * Merkt sich die Position von el, seinen Vorfahren und den Bildlaufbereichen darin (nach Klasse und Reihenfolge).
+ */
+export function setHtml(el, html) {
+  const keep = [];
+  for (let p = el; p && p.nodeType === 1; p = p.parentNode) if (p.scrollTop) keep.push([p, p.scrollTop]);
+  const inner = {};
+  if (el.querySelectorAll)
+    Array.prototype.forEach.call(el.querySelectorAll(SCROLLERS), (n, i) => {
+      if (n.scrollTop) inner[String(n.className).split(" ")[0] + "#" + i] = n.scrollTop;
+    });
+  el.innerHTML = html;
+  if (Object.keys(inner).length)
+    Array.prototype.forEach.call(el.querySelectorAll(SCROLLERS), (n, i) => {
+      const v = inner[String(n.className).split(" ")[0] + "#" + i];
+      if (v) n.scrollTop = v;
+    });
+  keep.forEach((k) => {
+    if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1];
+  });
+}

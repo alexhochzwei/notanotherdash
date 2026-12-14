@@ -3,12 +3,12 @@
 // zweiten Ebene („Analyse“).
 // Daten aus den Langzeit-Statistiken des Recorders (keine eigene Speicherung).
 
-import { esc, localMidnight as midnight, statStart as startOf } from "./util.js";
+import { esc, localMidnight as midnight, statStart as startOf, setHtml } from "./util.js";
 import { fmtNum, deviceState, fmtEuro, meterParents } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { CircuitTab } from "./circuits.js";
-import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
+import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
 
 const DAYS = 365; // Lernfenster fürs Modell
 const HALF_LIFE_DAYS = 21; // Gewichtung: ein Tag zählt nach 3 Wochen noch halb
@@ -216,7 +216,7 @@ export class EnergyView {
         "day",
         Math.min(midnight(now), new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime()),
         now,
-        ["change"],
+        ["change", "state"],
         { energy: "kWh" }
       )
     ]);
@@ -432,7 +432,7 @@ export class EnergyView {
 
     if (this.detail === "gas" && st.gas_entity) html += this.gasDetail(past, model, gasUnit, gasToday, meters, now);
     if (this.detail === "el" && st.electricity_entity) html += this.elDetail(d.elDays, elUnit, elToday, pr, meters, now);
-    el.innerHTML = html;
+    setHtml(el, html);
     this.bind();
   }
 
@@ -449,12 +449,14 @@ export class EnergyView {
       const ds = deviceState(dev, states, this.host.devCfg ? this.host.devCfg(dev.key) : {}, timers[dev.id], now);
       const ser = (d.devEnergy || {})[dev.energy] || [];
       const has = dev.energy && d.devEnergy;
+      const es = dev.energy ? states[dev.energy] : null;
+      const tail = has && es ? liveTail(ser, es.state, es.attributes.unit_of_measurement) : 0;
       return {
         dev: dev,
         ds: ds,
         now: ds.w,
-        today: has ? sumChange(ser.filter((x) => startOf(x) >= day0)) : null,
-        month: has ? sumChange(ser.filter((x) => startOf(x) >= m0)) : null
+        today: has ? sumChange(ser.filter((x) => startOf(x) >= day0)) + tail : null,
+        month: has ? sumChange(ser.filter((x) => startOf(x) >= m0)) + tail : null
       };
     });
     const key = this.devSort;

@@ -4,7 +4,7 @@
 // Weitere Bedienelemente kommen aus dem Gerät selbst: Select-Entitäten (z. B. Wischintensität)
 // und Dauer-Sensoren (Restlaufzeit von Filter, Bürsten usw.).
 
-import { esc, pad } from "./util.js";
+import { esc, pad, setHtml } from "./util.js";
 import { icon } from "./icons.js";
 import { fmtNum, shortName, presenceOf } from "./model.js";
 
@@ -268,8 +268,7 @@ export class VacuumView {
     }).length;
 
     const startTxt = paused ? "Fortsetzen" : cleaning ? "Läuft …" : sel.length ? "Auswahl reinigen" : "Alles reinigen";
-    el.innerHTML =
-      '<div class="vgrid">' +
+    setHtml(el, '<div class="vgrid">' +
       '<section class="card vmap"><div class="ctitle">' + (sel.length ? sel.length + (sel.length === 1 ? " Raum" : " Räume") + " ausgewählt" : "Räume antippen zum Auswählen") + "</div>" +
       rooms + "</section>" +
       '<div class="vside">' +
@@ -287,7 +286,7 @@ export class VacuumView {
       this.planCard(segs) +
       "</div></div>" +
       (this.sheet === "maint" ? this.maintSheet(parts, a.friendly_name || "") : "") +
-      (this.sheet === "plan" ? this.planSheet(segs) : "");
+      (this.sheet === "plan" ? this.planSheet(segs) : ""));
     this.bind(id, segs, paused);
     this.fitMap();
   }

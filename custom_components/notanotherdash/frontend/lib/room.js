@@ -2,8 +2,9 @@
 // Ein Tipp schaltet, Ziehen stellt ein; gesendet wird beim Loslassen.
 // Während einer Geste wird nicht neu gezeichnet, damit der Finger nicht „springt“.
 
-import { esc, pad } from "./util.js";
+import { esc, pad, setHtml } from "./util.js";
 import { icon } from "./icons.js";
+import { liveTail } from "./energycalc.js";
 import {
   roomSummary,
   fmtNum,
@@ -148,8 +149,7 @@ export class RoomView {
 
     const hasHeat = room.climates.length > 0;
     const right = this.lightsHtml() + this.planHtml() + this.valveHtml() + this.coversHtml();
-    this.host.el.innerHTML =
-      '<div class="backdrop"></div>' +
+    setHtml(this.host.el, '<div class="backdrop"></div>' +
       '<div class="sheet" role="dialog" aria-label="' + esc(room.name) + '">' +
       '<div class="shead"><div><div class="sname">' + esc(room.name) + '</div><div class="ssub">' + esc(sub.join(" · ")) + "</div></div>" +
       '<div class="scenes">' + scenes + allOff + "</div>" +
@@ -159,7 +159,7 @@ export class RoomView {
       '<div class="sright">' + (right || (hasHeat ? "" : '<div class="empty">Keine steuerbaren Geräte in diesem Raum.</div>')) + "</div>" +
       "</div>" +
       (this.detail ? '<div class="dback" data-dclose="1"></div><div class="detail" role="dialog">' + this.detailHtml() + "</div>" : "") +
-      "</div>";
+      "</div>");
     this.bind();
   }
 
@@ -490,15 +490,17 @@ export class RoomView {
       const from = y0 < m0 ? y0 : m0;
       jobs.push(
         this.hass
-          .callWS({ type: "recorder/statistics_during_period", start_time: from.toISOString(), end_time: end.toISOString(), statistic_ids: [d.energy], period: "day", types: ["change"], units: { energy: "kWh" } })
+          .callWS({ type: "recorder/statistics_during_period", start_time: from.toISOString(), end_time: end.toISOString(), statistic_ids: [d.energy], period: "day", types: ["change", "state"], units: { energy: "kWh" } })
           .then((r) => {
             const rows = r[d.energy] || [];
             const t0 = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
             const st = (x) => (typeof x.start === "number" ? x.start : Date.parse(x.start));
             const sum = (f) => rows.filter(f).reduce((a, x) => a + (x.change || 0), 0);
-            out.today = sum((x) => st(x) >= t0);
+            const es = this.hass.states[d.energy];
+            const tail = es ? liveTail(rows.map((x) => ({ start: st(x), state: x.state })), es.state, es.attributes.unit_of_measurement) : 0;
+            out.today = sum((x) => st(x) >= t0) + tail;
             out.yesterday = sum((x) => st(x) >= y0.getTime() && st(x) < t0);
-            out.month = sum((x) => st(x) >= m0.getTime());
+            out.month = sum((x) => st(x) >= m0.getTime()) + tail;
           })
           .catch(() => null)
       );

@@ -166,3 +166,17 @@ test("mergeTemps bevorzugt den ersten Sensor", () => {
   assert.equal(m.length, 2);
   assert.equal(m[0].mean, 1);
 });
+
+import { liveTail } from "../custom_components/notanotherdash/frontend/lib/energycalc.js";
+
+test("Live-Rest seit der letzten abgeschlossenen Stunde", () => {
+  const rows = [{ start: 1000, state: 10 }, { start: 2000, state: 12.5 }];
+  assert.equal(liveTail(rows, "12.75", "kWh"), 0.25);
+  assert.ok(Math.abs(liveTail(rows, "12900", "Wh") - 0.4) < 1e-9);
+  assert.equal(liveTail(rows, "12.49", "kWh"), 0); // Rundung, kein Rücklauf
+  assert.equal(liveTail(rows, "0.3", "kWh"), 0.3); // Zähler zurückgesetzt
+  assert.equal(liveTail([], "5", "kWh"), 0);
+  assert.equal(liveTail(rows, "unavailable", "kWh"), 0);
+  assert.equal(liveTail(rows, "13", "W"), 0);
+  assert.equal(liveTail([{ start: "2026-12-14T00:00:00Z", state: 1 }, { start: "2026-12-13T00:00:00Z", state: 3 }], "1.5", "kWh"), 0.5);
+});
