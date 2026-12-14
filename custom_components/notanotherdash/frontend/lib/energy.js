@@ -379,6 +379,15 @@ export class EnergyView {
           (gasBase > 0 ? "inkl. " + fmtNum(gasBase, 2) + " € Grundpreis" : fmtNum(pr.gas, pr.gas < 1 ? 3 : 2) + " €/" + esc(gasUnit)) + "</small></div>"
         : "";
 
+    this.fcKpi = st.gas_entity
+      ? kpi(
+          "Prognose " + (fc7 ? fc7.days : 7) + " Tage",
+          fc7 ? "~ " + fmtNum(fc7.sum, 0) : "–",
+          gasUnit + " Gas",
+          fc7 ? "Vorhersage Ø " + fmtNum(fc7.mean, 0) + "° außen" : "Braucht Vorhersage und 5 Tage Verlauf",
+          fc7 && pr.gas != null ? '<div class="eur">~ ' + fmtNum(fc7.sum * pr.gas, 0) + " €</div>" : ""
+        )
+      : "";
     const meters = d.meters || { heat: [], plugs: [] };
     const chartRows = rows.filter((x) => x.start >= midnight(now, -CHART_DAYS));
     const todayHours = (map) => {
@@ -394,22 +403,15 @@ export class EnergyView {
     const elSub = [powerTxt, d.elHours.length ? (powerTxt ? "gestern " : "Gestern um diese Zeit ") + fmtNum(elYesterday, 1) + " " + esc(elUnit) : ""].filter(Boolean).join(" · ");
 
     let html =
-      '<div class="ekpis">' +
+      '<div class="ekpis emain">' +
       (st.electricity_entity ? kpi("Strom heute", fmtNum(elToday, 1), elUnit, elSub, eur(elToday, pr.el, elUnit)) : st.power_entity ? kpi("Strom jetzt", powerTxt ? fmtNum(power, 0) : "–", powerUnit, "") : "") +
       (st.gas_entity
         ? kpi("Gas heute", today ? fmtNum(today.gas, 1) : "–", gasUnit, gasExp != null ? "Prognose " + fmtNum(gasExp, 1) + " " + esc(gasUnit) + (tToday != null ? " bei " + fmtNum(tToday, 1) + "°" : "") : "Noch keine Prognose", eur(today ? today.gas : null, pr.gas, gasUnit)) +
-          kpi("Gas " + monthName, fmtNum(month.actual, 0), gasUnit, devTxt || "Erwartung braucht 5 Tage Verlauf", monthEur) +
-          kpi(
-            "Prognose " + (fc7 ? fc7.days : 7) + " Tage",
-            fc7 ? "~ " + fmtNum(fc7.sum, 0) : "–",
-            gasUnit + " Gas",
-            fc7 ? "Vorhersage Ø " + fmtNum(fc7.mean, 0) + "° außen" : "Braucht Vorhersage und 5 Tage Verlauf",
-            fc7 && pr.gas != null ? '<div class="eur">~ ' + fmtNum(fc7.sum * pr.gas, 0) + " €</div>" : ""
-          )
+          kpi("Gas " + monthName, fmtNum(month.actual, 0), gasUnit, devTxt || "Erwartung braucht 5 Tage Verlauf", monthEur)
         : "") +
       "</div>" +
       (st.gas_entity
-        ? '<div class="erow one"><div class="card echart">' +
+        ? '<div class="erow one"><div class="card echart eshort">' +
           this.gasChart(chartRows, model, gasUnit, gasFcTotal, true, {
             hours: todayHours(gasH),
             fc: gasFc,
@@ -422,22 +424,25 @@ export class EnergyView {
           }) +
           "</div></div>"
         : "") +
-      (st.electricity_entity
-        ? '<div class="erow one"><div class="card ebars">' +
-          this.hourChart("el", "Strom heute je Stunde", todayHours(elH), elFc, elUnit, now, 70, elFcTotal != null ? "Prognose heute " + fmtNum(elFcTotal, 1) + " " + esc(elUnit) + (pr.el != null ? " · " + fmtNum(elFcTotal * pr.el, 2) + " €" : "") : "", true) +
-          "</div></div>"
-        : "");
-
-    html += this.consumersCard(now, power, powerUnit);
+      "";
+    // Unten: Strom heute je Stunde und die größten Verbraucher nebeneinander; die ganze Liste unter „Alle“.
+    const elCard = st.electricity_entity
+      ? '<div class="card ebars">' +
+        this.hourChart("el", "Strom heute je Stunde", todayHours(elH), elFc, elUnit, now, 160, elFcTotal != null ? "Prognose heute " + fmtNum(elFcTotal, 1) + " " + esc(elUnit) + (pr.el != null ? " · " + fmtNum(elFcTotal * pr.el, 2) + " €" : "") : "", true) +
+        "</div>"
+      : "";
+    const consCard = this.consumersCard(now, power, powerUnit, true);
+    if (elCard || consCard) html += '<div class="erow ' + (elCard && consCard ? "half" : "one") + '">' + elCard + consCard + "</div>";
 
     if (this.detail === "gas" && st.gas_entity) html += this.gasDetail(past, model, gasUnit, gasToday, meters, now);
     if (this.detail === "el" && st.electricity_entity) html += this.elDetail(d.elDays, elUnit, elToday, pr, meters, now);
+    if (this.detail === "cons") html += this.detailShell("Verbraucher", this.consumersCard(now, power, powerUnit, false));
     setHtml(el, html);
     this.bind();
   }
 
   /** Verbraucherliste: alle Geräte mit Messung, sortiert nach Leistung jetzt, heute oder Monat. */
-  consumersCard(now, housePower, powerUnit) {
+  consumersCard(now, housePower, powerUnit, compact) {
     const list = this.consumers();
     if (!list.length) return "";
     const states = this.hass.states;
@@ -488,9 +493,36 @@ export class EnergyView {
       .join("");
     let summary = "";
     if (hw != null && hw > 0) summary = wTxt(measured) + " von " + wTxt(hw) + " einzeln gemessen (" + Math.min(100, Math.round((measured / hw) * 100)) + " %)";
+    const head =
+      '<div class="chead"><div class="ctitle">Verbraucher</div><div class="seg">' + seg + "</div></div>" +
+      (summary && !compact ? '<div class="cap" style="margin-top:4px">' + summary + "</div>" : "");
+    if (compact) {
+      // Übersicht: die 4 größten obersten Messstellen nach der gewählten Spalte, ganze Liste unter „Alle“.
+      const top5 = roots.slice(0, 4);
+      const val = (r) => (key === "now" ? wTxt(r.now) : k(r[key]));
+      return (
+        '<div class="card">' + head +
+        '<div class="cons compact">' +
+        top5
+          .map((r) => {
+            const v = r[key] || 0;
+            const col = r.dev.icon === "heater" ? "#ff8f5c" : r.ds.state === "standby" ? "#a9c6ff" : "#f2a65a";
+            return (
+              '<div class="crow' + (r.ds.state === "unavailable" ? " na" : "") + '"><span class="nm"><b>' + esc(r.dev.name) + "</b><small>" +
+              esc([areaName(r.dev.area), r.ds.state === "unavailable" ? "nicht erreichbar" : r.ds.state === "standby" ? "Standby" : r.ds.on ? "an" : "aus"].filter(Boolean).join(" · ")) +
+              '</small></span><span class="bar"><i style="width:' + ((v / top) * 100).toFixed(1) + "%;background:" + col + '"></i></span>' +
+              "<span>" + val(r) + "</span></div>"
+            );
+          })
+          .join("") +
+        "</div>" +
+        '<div class="cfoot">' + (hw != null && hw > 0 ? '<span class="cap">' + Math.min(100, Math.round((measured / hw) * 100)) + " % einzeln gemessen</span>" : "") +
+        '<button class="emore" data-detail="cons">Alle ' + rows.length + " Geräte" + icon("chev") + "</button></div>" +
+        "</div>"
+      );
+    }
     return (
-      '<div class="erow one"><div class="card"><div class="chead"><div class="ctitle">Verbraucher</div><div class="seg">' + seg + "</div></div>" +
-      (summary ? '<div class="cap" style="margin-top:4px">' + summary + "</div>" : "") +
+      '<div class="card">' + head +
       '<div class="cons"><div class="chd"><span></span><span></span><span>Jetzt</span><span>Heute</span><span>Monat</span></div>' +
       ordered
         .map((r) => {
@@ -515,7 +547,7 @@ export class EnergyView {
         ? '<div class="crow crest"><span class="nm"><b>Nicht einzeln gemessen</b><small>Stromzähler minus Steckdosen</small></span><span class="bar"><i style="width:' +
           (key === "now" ? Math.min(100, ((hw - measured) / top) * 100).toFixed(1) : 0) + '%;background:rgba(245,238,233,.3)"></i></span><span>' + wTxt(hw - measured) + "</span><span></span><span></span></div>"
         : "") +
-      "</div></div></div>"
+      "</div></div>"
     );
   }
 
@@ -636,6 +668,7 @@ export class EnergyView {
     const p30 = this.gasSplit(total30, model, meters.heat, from, (now - from) / 86400000);
     const pToday = this.gasSplit(gasToday, model, meters.heat, todayStart, (now - todayStart) / 86400000);
     return (
+      (this.fcKpi ? '<div class="ekpis eone">' + this.fcKpi + "</div>" : "") +
       '<div class="erow"><div class="card">' +
       '<div class="ctitle">Nach Verwendung · heute</div>' + this.partsList(pToday, unit) +
       '<div class="ctitle" style="margin-top:16px">Letzte ' + CHART_DAYS + " Tage</div>" + this.partsList(p30, unit) +
@@ -678,7 +711,7 @@ export class EnergyView {
 
   gasChart(rows, model, unit, todayFc, analyse, today) {
     const W = 600;
-    const H = 180;
+    const H = 110;
     const x0 = 0;
     const n = Math.max(rows.length, 1);
     const slot = W / n;
