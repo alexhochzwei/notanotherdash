@@ -185,6 +185,25 @@ export function sumChange(stats) {
   return (stats || []).reduce((a, r) => a + (r.change != null && isFinite(r.change) ? Math.max(0, r.change) : 0), 0);
 }
 
+/**
+ * Verbrauch seit dem letzten Statistik-Eintrag aus dem Live-Zählerstand (kWh). Die Langzeitstatistik
+ * enthält nur abgeschlossene Stunden; ohne diesen Rest stünde „heute“ bis zu einer Stunde zurück
+ * und kurz nach Mitternacht auf 0. rows: Statistik-Zeilen mit state (kWh), live: Zustand, unit: dessen Einheit.
+ */
+export function liveTail(rows, live, unit) {
+  const f = unit === "Wh" ? 0.001 : unit === "MWh" ? 1000 : unit === "kWh" ? 1 : null;
+  const v = parseFloat(live);
+  if (f == null || !isFinite(v) || !rows || !rows.length) return 0;
+  const t = (r) => (typeof r.start === "number" ? r.start : Date.parse(r.start));
+  const last = rows.reduce((a, r) => (r.state != null && isFinite(r.state) && (!a || t(r) > t(a)) ? r : a), null);
+  if (!last) return 0;
+  const now = v * f;
+  const d = now - last.state;
+  if (d >= 0) return d;
+  // Zähler zurückgesetzt (Gerät neu): alles seit dem Zurücksetzen zählt; kleine Rückläufer sind Rundung.
+  return now < last.state * 0.5 ? now : 0;
+}
+
 export function niceMax(v) {
   if (!(v > 0)) return 1;
   const p = Math.pow(10, Math.floor(Math.log10(v)));

@@ -4,7 +4,7 @@
 // Aktualisiert wird gezielt: nur die Kacheln, deren Entitäten sich geändert haben.
 
 import { CSS, TINTS } from "./lib/styles.js";
-import { esc, local } from "./lib/util.js";
+import { esc, local, setHtml } from "./lib/util.js";
 import { installSettings } from "./lib/settings.js";
 import { icon, weatherIcon } from "./lib/icons.js";
 import { RoomView } from "./lib/room.js";
@@ -791,7 +791,7 @@ class NotAnotherDashPanel extends HTMLElement {
         '<div class="empty">Keine Bereiche gefunden. Lege in Home Assistant unter Einstellungen → Bereiche Räume an und ordne ihnen Geräte zu.</div>';
       return;
     }
-    main.innerHTML = floors
+    setHtml(main, floors
       .map(
         (f) =>
           '<section class="floor">' +
@@ -800,7 +800,7 @@ class NotAnotherDashPanel extends HTMLElement {
           f.rooms.map((r) => '<button class="tile" data-room="' + esc(r.id) + '"></button>').join("") +
           "</div></section>"
       )
-      .join("");
+      .join(""));
     Object.keys(this._model.rooms).forEach((rid) => this._renderTile(rid));
   }
 
@@ -932,10 +932,9 @@ class NotAnotherDashPanel extends HTMLElement {
       if (h.offline.length) body += '<div class="ilbl">Nicht erreichbar</div>' + rows(h.offline, () => "");
       if (!body) body = '<div class="note">Alles in Ordnung: keine schwache Batterie, alle Geräte erreichbar, kein Gerät im Dauerbetrieb.</div>';
     }
-    el.innerHTML =
-      '<div class="edetail"><div class="sheet edsheet infosheet" role="dialog" aria-label="' + title + '">' +
+    setHtml(el, '<div class="edetail"><div class="sheet edsheet infosheet" role="dialog" aria-label="' + title + '">' +
       '<div class="chead"><div class="ptitle">' + title + '</div><button class="round" data-infoclose="1" aria-label="Schließen">' + icon("close") + "</button></div>" +
-      '<div class="edbody">' + body + "</div></div></div>";
+      '<div class="edbody">' + body + "</div></div></div>");
     const ov = el.querySelector(".edetail");
     ov.addEventListener("click", (e) => {
       if (e.target === ov) this._closeInfo();

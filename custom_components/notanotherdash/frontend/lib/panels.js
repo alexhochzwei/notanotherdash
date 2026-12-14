@@ -1,7 +1,7 @@
 // Panels Klima, Licht und Kameras (untere Leiste).
 // Sie zeigen alle Geräte eines Typs nach Räumen; ein Tipp auf den Raumnamen öffnet die Raumansicht.
 
-import { esc, pad } from "./util.js";
+import { esc, pad, setHtml } from "./util.js";
 import { icon } from "./icons.js";
 import { fmtNum, lightInfo, climateModes, climateRange, snap, shortName, roomSummary, presenceOf, returnTime, fmtWhen, domainOf } from "./model.js";
 
@@ -228,8 +228,7 @@ export class ClimateView extends BaseView {
       })
       .join("");
 
-    el.innerHTML =
-      '<div class="phead wide"><div><div class="ptitle">Klima</div><div class="cap">' + heating + " von " + rooms.length + " Räumen heizen</div></div>" +
+    setHtml(el, '<div class="phead wide"><div><div class="ptitle">Klima</div><div class="cap">' + heating + " von " + rooms.length + " Räumen heizen</div></div>" +
       this.awayChip() +
       this.guestChip() +
       (presets.length
@@ -237,7 +236,7 @@ export class ClimateView extends BaseView {
         : "") +
       "</div>" +
       '<div class="cgrid">' + cards + "</div>" +
-      (this.away && this.host.settings().presence_entity ? this.awaySheet() : "");
+      (this.away && this.host.settings().presence_entity ? this.awaySheet() : ""));
 
     const q = (s) => Array.prototype.slice.call(el.querySelectorAll(s));
     this.bindRoomLinks();
@@ -335,8 +334,7 @@ export class LightView extends BaseView {
     const states = this.hass.states;
     const all = rooms.reduce((a, r) => a.concat(r.lights), []);
     const on = all.filter((id) => states[id] && states[id].state === "on");
-    el.innerHTML =
-      '<div class="phead"><div><div class="ptitle">Licht</div><div class="cap">' + on.length + " von " + all.length + " an</div></div>" +
+    setHtml(el, '<div class="phead"><div><div class="ptitle">Licht</div><div class="cap">' + on.length + " von " + all.length + " an</div></div>" +
       '<div class="pacts">' + (on.length ? '<button class="scene" data-alloff="1">Alle aus</button>' : "") + "</div></div>" +
       rooms
         .map(
@@ -359,7 +357,7 @@ export class LightView extends BaseView {
               .join("") +
             "</div></section>"
         )
-        .join("");
+        .join(""));
     this.bindRoomLinks();
     const ao = el.querySelector("[data-alloff]");
     if (ao)
@@ -426,8 +424,7 @@ export class ScenesView extends BaseView {
       return;
     }
     const count = groups.reduce((n, g) => n + g.scenes.length, 0);
-    el.innerHTML =
-      '<div class="phead"><div><div class="ptitle">Szenen</div><div class="cap">' + count + " Szenen</div></div></div>" +
+    setHtml(el, '<div class="phead"><div><div class="ptitle">Szenen</div><div class="cap">' + count + " Szenen</div></div></div>" +
       groups
         .map(
           (g) =>
@@ -443,7 +440,7 @@ export class ScenesView extends BaseView {
               .join("") +
             "</div></section>"
         )
-        .join("");
+        .join(""));
     this.bindRoomLinks();
     Array.prototype.forEach.call(el.querySelectorAll("[data-scene]"), (b) => {
       b.onclick = () => {
@@ -515,8 +512,7 @@ export class CameraView extends BaseView {
       return;
     }
     const states = this.hass.states;
-    el.innerHTML =
-      '<div class="phead"><div><div class="ptitle">Kameras</div><div class="cap">Antippen für Live-Bild</div></div></div>' +
+    setHtml(el, '<div class="phead"><div><div class="ptitle">Kameras</div><div class="cap">Antippen für Live-Bild</div></div></div>' +
       '<div class="camgrid">' +
       cams
         .map((c) => {
@@ -531,7 +527,7 @@ export class CameraView extends BaseView {
       "</div>" +
       (this.live
         ? '<div class="camlive"><img alt="Live" src="' + esc(this.url(this.live, true)) + '"><button class="round" data-closelive="1" aria-label="Schließen">' + icon("close") + "</button></div>"
-        : "");
+        : ""));
     Array.prototype.forEach.call(el.querySelectorAll("[data-live]"), (b) => (b.onclick = () => {
       this.live = b.getAttribute("data-live");
       this.render();
