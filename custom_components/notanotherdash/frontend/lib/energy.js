@@ -494,7 +494,7 @@ export class EnergyView {
     let summary = "";
     if (hw != null && hw > 0) summary = wTxt(measured) + " von " + wTxt(hw) + " einzeln gemessen (" + Math.min(100, Math.round((measured / hw) * 100)) + " %)";
     const head =
-      '<div class="chead"><div class="ctitle">Verbraucher</div><div class="seg">' + seg + "</div></div>" +
+      '<div class="chead"><div class="ctitle">' + (compact ? "Verbraucher" : "Sortiert nach") + '</div><div class="seg">' + seg + "</div></div>" +
       (summary && !compact ? '<div class="cap" style="margin-top:4px">' + summary + "</div>" : "");
     if (compact) {
       // Übersicht: die 4 größten obersten Messstellen nach der gewählten Spalte, ganze Liste unter „Alle“.
