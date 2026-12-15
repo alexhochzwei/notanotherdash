@@ -835,7 +835,7 @@ class NotAnotherDashPanel extends HTMLElement {
       const cls = !x.ds.active ? "" : x.dev.icon === "heater" ? "heat" : "light";
       // Wert vor dem Namen: Wird es eng, kürzt die Kachel den Namen, nicht die Leistung.
       return (
-        '<span class="pill dev ' + cls + '">' + icon(x.ds.left != null ? "timer" : x.dev.protected ? "lock" : x.dev.icon) +
+        '<span class="pill dev ' + cls + '">' + icon(x.ds.left != null ? "timer" : x.dev.icon) +
         (extra ? "<b>" + extra.trim() + "</b>" : "") + '<span class="pn">' + name + "</span></span>"
       );
     };
