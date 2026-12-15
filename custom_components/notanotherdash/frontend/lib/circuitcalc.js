@@ -132,3 +132,16 @@ export function spreadHint(spread) {
   if (spread > 15) return "Große Spreizung: wenig Durchfluss. Prüfen, ob alle Räume des Kreises warm genug werden.";
   return "";
 }
+
+/**
+ * Wärmegewicht eines Heizkreises ab fromMs: Summe der Spreizung (K) über die Stunden mit Betrieb, in K·h.
+ * Ohne Durchflussmessung ein Maß für die abgegebene Wärme, wenn beide Kreise ähnlich viel Wasser umwälzen.
+ */
+export function heatWeight(pairs, fromMs) {
+  return (pairs || []).filter((p) => p.t >= fromMs && p.spread >= ACTIVE_K).reduce((a, p) => a + p.spread, 0);
+}
+
+/** Bezeichnung eines Heizkreises nach seiner Art aus den Einstellungen. */
+export function circuitLabel(kind, fallback) {
+  return kind === "floor" ? "Fußbodenheizung" : kind === "radiator" ? "Heizkörper" : fallback;
+}

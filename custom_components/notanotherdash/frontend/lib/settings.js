@@ -236,9 +236,11 @@ class Settings {
           "Heizkreise",
           this._entRow("circuit_a_flow_entity", "Heizkreis A · Vorlauf", "", tempOnly) +
             this._entRow("circuit_a_return_entity", "Heizkreis A · Rücklauf", "", tempOnly) +
+            this._kindRow("circuit_a_kind", "Heizkreis A · Art") +
             this._entRow("circuit_b_flow_entity", "Heizkreis B · Vorlauf", "", tempOnly) +
-            this._entRow("circuit_b_return_entity", "Heizkreis B · Rücklauf", "", tempOnly),
-          "Für den Tab „Heizkreise“ in der Gas-Analyse: Spreizung, gemessene Heizkurve und Bezug zum Brenner. Je Kreis Vor- und Rücklauf wählen; die Fühler brauchen eine Langzeitstatistik (state_class: measurement)."
+            this._entRow("circuit_b_return_entity", "Heizkreis B · Rücklauf", "", tempOnly) +
+            this._kindRow("circuit_b_kind", "Heizkreis B · Art"),
+          "Für den Tab „Heizkreise“ in der Gas-Analyse: Spreizung, gemessene Heizkurve und Bezug zum Brenner. Mit Fühlern wird das Heizgas unter „Nach Verwendung“ auf die Kreise verteilt, benannt nach ihrer Art. Je Kreis Vor- und Rücklauf wählen; die Fühler brauchen eine Langzeitstatistik (state_class: measurement)."
         )
       );
     }
@@ -700,6 +702,7 @@ class Settings {
       this._renderSettings();
     }));
     all("select[data-key]").forEach((s) => (s.onchange = () => this._setS(s.getAttribute("data-key"), s.value || null)));
+    all("[data-kind]").forEach((i) => (i.onchange = () => this._setS(i.getAttribute("data-kind"), i.value || null, false)));
     all("[data-num]").forEach((i) => (i.onchange = () => {
       const v = parseFloat(String(i.value).replace(",", "."));
       this._setS(i.getAttribute("data-num"), isFinite(v) ? v : null, false);
@@ -842,6 +845,16 @@ class Settings {
         .map((n) => '<label class="lcol"><span>' + esc(n) + '</span><input type="color" value="' + esc(colors[n] || "#f2a65a") + '" data-linecolor="' + esc(n) + '"></label>')
         .join("") +
       "</div></div>"
+    );
+  }
+
+  /** Art eines Heizkreises: Fußbodenheizung oder Heizkörper (benennt ihn in der Gas-Aufteilung). */
+  _kindRow(key, title) {
+    const v = this._settings[key] || "";
+    const opt = (val, t) => '<option value="' + val + '"' + (v === val ? " selected" : "") + ">" + t + "</option>";
+    return (
+      '<div class="row"><div class="t">' + esc(title) + '</div><select class="ent" data-kind="' + key + '" aria-label="' + esc(title) + '">' +
+      opt("", "– nicht angegeben –") + opt("floor", "Fußbodenheizung") + opt("radiator", "Heizkörper") + "</select></div>"
     );
   }
 

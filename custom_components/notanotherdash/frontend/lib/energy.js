@@ -7,8 +7,9 @@ import { esc, localMidnight as midnight, statStart as startOf, setHtml } from ".
 import { fmtNum, deviceState, fmtEuro, meterParents } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
-import { CircuitTab } from "./circuits.js";
+import { CircuitTab, CIRCUITS } from "./circuits.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
+import { pairRows, heatWeight, circuitLabel } from "./circuitcalc.js";
 
 const DAYS = 365; // Lernfenster fürs Modell
 const HALF_LIFE_DAYS = 21; // Gewichtung: ein Tag zählt nach 3 Wochen noch halb
@@ -200,6 +201,8 @@ export class EnergyView {
     const el = st.electricity_entity;
     const m = this.meters();
     const parts = m.heat.concat(m.plugs);
+    const circIds = [];
+    CIRCUITS.forEach((c) => [st[c.flow], st[c.ret]].forEach((id) => id && circIds.push(id)));
     const r = await Promise.all([
       this.stats(gas ? [gas] : [], "day", midnight(now, -DAYS), now, ["change"]),
       this.stats(temp ? [temp] : [], "day", midnight(now, -DAYS), now, ["mean"]),
@@ -218,7 +221,8 @@ export class EnergyView {
         now,
         ["change", "state"],
         { energy: "kWh" }
-      )
+      ),
+      this.stats(circIds, "hour", midnight(now, -CHART_DAYS), now, ["mean"])
     ]);
     this.loading = false;
     this.data = {
@@ -233,6 +237,7 @@ export class EnergyView {
       tempHours: temp ? r[7][temp] || [] : [],
       tempFc: r[8] || [],
       devEnergy: r[10] || {},
+      circ: r[11] || {},
       at: now
     };
     this.render();
@@ -551,11 +556,31 @@ export class EnergyView {
     );
   }
 
+  /** Wärmegewicht je eingerichtetem Heizkreis ab fromMs, oder null ohne Heizkreis-Fühler. */
+  circuitWeights(fromMs) {
+    const st = this.host.settings();
+    const d = (this.data && this.data.circ) || {};
+    const list = CIRCUITS.filter((c) => st[c.flow] && st[c.ret]);
+    if (!list.length) return null;
+    return list.map((c) => ({
+      name: circuitLabel(st["circuit_" + c.key + "_kind"], c.name),
+      w: heatWeight(pairRows(d[st[c.flow]], d[st[c.ret]]), fromMs)
+    }));
+  }
+
   /** Gas aufteilen: Warmwasser (Grundlast, anteilig zur Tageszeit) und Heizung nach Thermostat-Energie je Raum. */
   gasSplit(total, model, heatIds, fromMs, days) {
     if (total == null || !isFinite(total)) return [];
     const ww = model ? Math.min(total, Math.max(0, model.base) * days) : 0;
     const heating = Math.max(0, total - ww);
+    // Mit Heizkreis-Fühlern: Heizgas nach Wärmegewicht (Spreizung × Betriebsstunden) auf die Kreise.
+    const circ = this.circuitWeights(fromMs);
+    if (circ) {
+      const w = circ.reduce((a, c) => a + c.w, 0);
+      let cp = model ? [{ name: "Warmwasser", value: ww }] : [];
+      cp = cp.concat(w > 0 ? circ.map((c) => ({ name: c.name, value: (heating * c.w) / w })) : [{ name: "Heizung", value: heating }]);
+      return breakdown(total, cp, "Heizung (ohne Zuordnung)", 7);
+    }
     const rooms = this.partSums(heatIds, fromMs).filter((p) => p.value > 0);
     const sum = rooms.reduce((a, p) => a + p.value, 0);
     let parts = [];
@@ -674,7 +699,11 @@ export class EnergyView {
       '<div class="erow"><div class="card">' +
       '<div class="ctitle">Nach Verwendung · heute</div>' + this.partsList(pToday, unit) +
       '<div class="ctitle" style="margin-top:16px">Letzte ' + CHART_DAYS + " Tage</div>" + this.partsList(p30, unit) +
-      '<div class="cap" style="margin-top:12px">Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.</div></div>' +
+      '<div class="cap" style="margin-top:12px">' +
+      (this.circuitWeights(todayStart)
+        ? "Warmwasser = Grundlast aus dem Modell; der Rest wird nach Spreizung × Betriebsstunden auf die Heizkreise verteilt (Annahme: beide wälzen ähnlich viel Wasser um; vor dem Einbau der Fühler gilt das Verhältnis der Tage mit Messwerten)."
+        : "Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.") +
+      "</div></div>" +
       '<div class="card escatter">' + this.scatter(past, model, unit) + "</div></div>"
     );
   }

@@ -67,3 +67,20 @@ test("Rücklauf unter Taupunkt, Achse, Hinweise", () => {
   assert.ok(spreadHint(2).indexOf("kleine") > 0);
   assert.equal(spreadHint(7), "");
 });
+
+import { heatWeight, circuitLabel } from "../custom_components/notanotherdash/frontend/lib/circuitcalc.js";
+
+test("Wärmegewicht: Spreizung über Stunden mit Betrieb, ab Startzeit", () => {
+  const p = [
+    { t: 0, spread: 5 },
+    { t: 3600000, spread: 0.2 },
+    { t: 7200000, spread: 3 },
+    { t: 10800000, spread: -1 }
+  ];
+  assert.equal(heatWeight(p, 0), 8);
+  assert.equal(heatWeight(p, 3600000), 3);
+  assert.equal(heatWeight([], 0), 0);
+  assert.equal(circuitLabel("floor", "A"), "Fußbodenheizung");
+  assert.equal(circuitLabel("radiator", "B"), "Heizkörper");
+  assert.equal(circuitLabel("", "Heizkreis A"), "Heizkreis A");
+});
