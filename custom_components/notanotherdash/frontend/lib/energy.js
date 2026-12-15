@@ -8,7 +8,8 @@ import { fmtNum, deviceState, fmtEuro, meterParents } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { CircuitTab } from "./circuits.js";
-import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown } from "./energycalc.js";
+import { energyFactor } from "./burnercalc.js";
+import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown, tankHeatKwh, tankGasSplit } from "./energycalc.js";
 
 const DAYS = 365; // Lernfenster fürs Modell
 const HALF_LIFE_DAYS = 21; // Gewichtung: ein Tag zählt nach 3 Wochen noch halb
@@ -200,6 +201,7 @@ export class EnergyView {
     const el = st.electricity_entity;
     const m = this.meters();
     const parts = m.heat.concat(m.plugs);
+    const tankIds = [st.dhw_tank_entity, st.dhw_tank_entity ? st.dhw_flow_entity : null].filter(Boolean);
     const r = await Promise.all([
       this.stats(gas ? [gas] : [], "day", midnight(now, -DAYS), now, ["change"]),
       this.stats(temp ? [temp] : [], "day", midnight(now, -DAYS), now, ["mean"]),
@@ -218,7 +220,9 @@ export class EnergyView {
         now,
         ["change", "state"],
         { energy: "kWh" }
-      )
+      ),
+      this.stats(tankIds, "5minute", midnight(now), now, ["mean"]),
+      this.stats(tankIds.slice(0, 1), "hour", midnight(now, -CHART_DAYS), now, ["mean"])
     ]);
     this.loading = false;
     this.data = {
@@ -233,6 +237,8 @@ export class EnergyView {
       tempHours: temp ? r[7][temp] || [] : [],
       tempFc: r[8] || [],
       devEnergy: r[10] || {},
+      tank5: r[11] || {},
+      tankH: r[12] || {},
       at: now
     };
     this.render();
@@ -551,9 +557,39 @@ export class EnergyView {
     );
   }
 
+  /**
+   * Mit Speicherfühler: gemessene Speicherwärme (Temperaturanstiege × Volumen) in Gas zurückgerechnet,
+   * der Rest ging an die Heizkreise. Heute aus 5-Minuten-Werten (mit Ladeleitung als Bedingung), länger aus Stundenwerten.
+   */
+  tankSplit(total, fromMs) {
+    const st = this.host.settings();
+    const id = st.dhw_tank_entity;
+    if (!id || !this.data) return null;
+    const gs = st.gas_entity && this.hass.states[st.gas_entity];
+    const factor = energyFactor(st.gas_kwh_per_unit, gs ? gs.attributes.unit_of_measurement : "");
+    const eff = (parseFloat(st.boiler_efficiency) || 95) / 100;
+    const vol = parseFloat(st.dhw_volume_l) || 200;
+    const today = fromMs >= midnight(Date.now());
+    const kwh = today
+      ? tankHeatKwh((this.data.tank5 || {})[id], vol, fromMs, 0.2, st.dhw_flow_entity ? (this.data.tank5 || {})[st.dhw_flow_entity] : null)
+      : tankHeatKwh((this.data.tankH || {})[id], vol, fromMs, 0.1);
+    return tankGasSplit(total, kwh, eff, factor);
+  }
+
+  /** Beginn der Speicherwerte (ms) oder null ohne Speicherfühler. */
+  tankSince() {
+    const st = this.host.settings();
+    const rows = st.dhw_tank_entity && this.data ? (this.data.tankH || {})[st.dhw_tank_entity] || [] : null;
+    if (!rows) return null;
+    if (!rows.length) return Date.now();
+    return Math.min.apply(null, rows.map((r) => startOf(r)));
+  }
+
   /** Gas aufteilen: Warmwasser (Grundlast, anteilig zur Tageszeit) und Heizung nach Thermostat-Energie je Raum. */
   gasSplit(total, model, heatIds, fromMs, days) {
     if (total == null || !isFinite(total)) return [];
+    const tank = this.tankSplit(total, fromMs);
+    if (tank) return breakdown(total, [{ name: "Speicher (Warmwasser)", value: tank.tank }, { name: "Heizkreise", value: tank.heating }], "Ohne Zuordnung", 7);
     const ww = model ? Math.min(total, Math.max(0, model.base) * days) : 0;
     const heating = Math.max(0, total - ww);
     const rooms = this.partSums(heatIds, fromMs).filter((p) => p.value > 0);
@@ -664,7 +700,9 @@ export class EnergyView {
 
   gasModelBody(past, model, unit, gasToday, meters, now) {
     const todayStart = midnight(now);
-    const from = midnight(now, -CHART_DAYS);
+    // Mit Speicherfühler zählt der längere Zeitraum erst ab dem ersten Tag mit Speicherwerten.
+    const tankFrom = this.tankSince();
+    const from = tankFrom != null ? Math.min(todayStart, Math.max(midnight(now, -CHART_DAYS), midnight(tankFrom, 1))) : midnight(now, -CHART_DAYS);
     const last = past.filter((r) => r.start >= from);
     const total30 = last.reduce((a, r) => a + r.gas, 0) + (gasToday || 0);
     const p30 = this.gasSplit(total30, model, meters.heat, from, (now - from) / 86400000);
@@ -673,8 +711,14 @@ export class EnergyView {
       (this.fcKpi ? '<div class="ekpis eone">' + this.fcKpi + "</div>" : "") +
       '<div class="erow"><div class="card">' +
       '<div class="ctitle">Nach Verwendung · heute</div>' + this.partsList(pToday, unit) +
-      '<div class="ctitle" style="margin-top:16px">Letzte ' + CHART_DAYS + " Tage</div>" + this.partsList(p30, unit) +
-      '<div class="cap" style="margin-top:12px">Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.</div></div>' +
+      '<div class="ctitle" style="margin-top:16px">' +
+      (from > midnight(now, -CHART_DAYS) ? "Seit " + new Date(from).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }) : "Letzte " + CHART_DAYS + " Tage") +
+      "</div>" + this.partsList(p30, unit) +
+      '<div class="cap" style="margin-top:12px">' +
+      (this.host.settings().dhw_tank_entity
+        ? "Speicher = gemessene Temperaturanstiege im Speicher × Volumen, über den Kesselwirkungsgrad in Gas zurückgerechnet; der Rest ging an die Heizkreise."
+        : "Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.") +
+      "</div></div>" +
       '<div class="card escatter">' + this.scatter(past, model, unit) + "</div></div>"
     );
   }
