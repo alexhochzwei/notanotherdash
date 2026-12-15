@@ -216,6 +216,8 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .pwrap{position:relative;flex:1;min-width:0;height:180px}
 .pwrap.t{height:80px;margin-top:4px}
 .pwrap svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.echart.eshort .pwrap,.echart.eshort .yax{height:110px}
+.echart.eshort .gplot{margin-top:14px}
 .hov{position:absolute;left:0;right:0;top:0;bottom:0;display:flex}
 .hov span{flex:1;height:100%}
 .tip{position:absolute;top:10px;padding:8px 11px;border-radius:12px;background:var(--ink);color:#1b1619;font-size:12.5px;line-height:1.45;white-space:nowrap;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.35);font-variant-numeric:tabular-nums;z-index:2}
@@ -478,6 +480,13 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .crow .bar i{display:block;height:100%;border-radius:4px}
 .crow > span:nth-child(n+4){color:var(--ink2)}
 .crow.na{opacity:.5}
+.cons.compact .chd,.cons.compact .crow{grid-template-columns:minmax(0,1.5fr) minmax(40px,1fr) 92px}
+.cons.compact{margin-top:6px}
+.ekpis.emain .kpi{min-height:0;gap:4px;padding-top:14px;padding-bottom:14px}
+.cons.compact .crow{min-height:38px}
+.cfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.cfoot .emore{margin-left:auto}
+.ekpis.eone .kpi{flex:0 1 50%}
 .crow.crest .nm b{color:var(--ink2)}
 .crow.sub .nm{padding-left:18px;position:relative}
 .crow.sub .nm:before{content:"";position:absolute;left:4px;top:4px;bottom:18px;width:8px;border-left:1.5px solid rgba(255,255,255,.18);border-bottom:1.5px solid rgba(255,255,255,.18);border-bottom-left-radius:5px}
@@ -689,6 +698,7 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .epart{grid-template-columns:minmax(0,1.5fr) minmax(40px,1fr) 64px 38px}
 .chd,.crow{grid-template-columns:minmax(0,1.6fr) 62px 70px 70px;gap:8px;font-size:12.5px}
 .chd span:nth-child(2),.crow .bar{display:none}
+.cons.compact .chd,.cons.compact .crow{grid-template-columns:minmax(0,1fr) 92px}
 
 .vgrid{display:flex;flex-direction:column;gap:12px;height:auto}
 .vside{display:contents}
