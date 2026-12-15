@@ -4,7 +4,7 @@
 // Aktualisiert wird gezielt: nur die Kacheln, deren Entitäten sich geändert haben.
 
 import { CSS, TINTS } from "./lib/styles.js";
-import { esc, local, setHtml, attachLayer } from "./lib/util.js";
+import { esc, local, setHtml, attachLayer, watchScroll, deferWhileScrolling } from "./lib/util.js";
 import { installSettings } from "./lib/settings.js";
 import { icon, weatherIcon } from "./lib/icons.js";
 import { RoomView } from "./lib/room.js";
@@ -670,6 +670,8 @@ class NotAnotherDashPanel extends HTMLElement {
     });
     const viewEl = sr.querySelector(".view");
     attachLayer(viewEl, sr.querySelector(".vlayer"));
+    watchScroll(sr);
+    deferWhileScrolling(this._roomView, "refresh");
     const panelHost = {
       el: viewEl,
       hass: () => this._hass,
@@ -709,6 +711,7 @@ class NotAnotherDashPanel extends HTMLElement {
         toast: (text) => this._toast(text)
       })
     };
+    Object.keys(this._views).forEach((k) => deferWhileScrolling(this._views[k], "render"));
     this._view = "home";
   }
 
