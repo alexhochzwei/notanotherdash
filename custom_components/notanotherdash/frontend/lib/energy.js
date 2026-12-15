@@ -602,11 +602,13 @@ export class EnergyView {
   /** Karte „heute je Stunde“ (Strom). */
   hourChart(kind, title, hours, fc, unit, now, H, sub, analyse) {
     const h = this.hourSvg(kind, hours, fc, now, H, title);
+    const maxTxt = "max. " + fmtNum(h.max, 2) + " " + esc(unit) + "/h";
+    // Mit Analyse-Knopf steht der oben rechts; das Maximum rückt dann in die Zeile darunter.
     return (
-      '<div class="chead"><div class="ctitle">' + title + '</div><span class="cap">max. ' + fmtNum(h.max, 2) + " " + esc(unit) + "/h</span>" +
-      (analyse ? '<button class="emore" data-detail="' + kind + '">Analyse' + icon("chev") + "</button>" : "") +
+      '<div class="chead"><div class="ctitle">' + title + "</div>" +
+      (analyse ? '<button class="emore" data-detail="' + kind + '">Analyse' + icon("chev") + "</button>" : '<span class="cap">' + maxTxt + "</span>") +
       "</div>" +
-      (sub ? '<div class="cap">' + sub + "</div>" : "") +
+      (analyse ? '<div class="cap">' + [sub, maxTxt].filter(Boolean).join(" · ") + "</div>" : sub ? '<div class="cap">' + sub + "</div>" : "") +
       '<div style="margin-top:6px">' + h.html + "</div>" +
       '<div class="xax" style="padding-left:0"><span>0 Uhr</span><span>6</span><span>12</span><span>18</span><span>24</span></div>'
     );
