@@ -4,7 +4,7 @@
 // Aktualisiert wird gezielt: nur die Kacheln, deren Entitäten sich geändert haben.
 
 import { CSS, TINTS } from "./lib/styles.js";
-import { esc, local, setHtml } from "./lib/util.js";
+import { esc, local, setHtml, attachLayer } from "./lib/util.js";
 import { installSettings } from "./lib/settings.js";
 import { icon, weatherIcon } from "./lib/icons.js";
 import { RoomView } from "./lib/room.js";
@@ -587,6 +587,7 @@ class NotAnotherDashPanel extends HTMLElement {
       '<div class="weather"></div><div class="chips"></div></header>' +
       '<div class="body"><aside class="side" aria-label="Erinnerungen und Abfahrten"></aside><main class="rooms"></main></div></div>' +
       '<section class="view" aria-live="polite"></section>' +
+      '<section class="vlayer"></section>' +
       '<nav class="dock" aria-label="Bereiche">' +
       this._dockBtn("home", "Übersicht", "home", true) +
       this._dockBtn("thermo", "Klima", "climate") +
@@ -668,6 +669,7 @@ class NotAnotherDashPanel extends HTMLElement {
       }
     });
     const viewEl = sr.querySelector(".view");
+    attachLayer(viewEl, sr.querySelector(".vlayer"));
     const panelHost = {
       el: viewEl,
       hass: () => this._hass,
@@ -719,6 +721,7 @@ class NotAnotherDashPanel extends HTMLElement {
   _showView(view) {
     const old = this._views[this._view];
     if (old) old.hide();
+    this._q(".vlayer").innerHTML = "";
     this._view = view;
     const root = this._q(".root");
     root.classList.toggle("inview", view !== "home");

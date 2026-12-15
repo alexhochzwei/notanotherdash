@@ -40,6 +40,18 @@ export function local(key, value) {
 const SCROLLERS = ".edbody,.vside,.sright,.rooms,.spbody,.home,.spage,.detail,.cons,.vlist";
 
 /**
+ * Ebene für Detailfenster an eine Ansicht hängen: querySelector(All) der Ansicht sucht danach auch dort,
+ * damit die Ansichten ihre Knöpfe wie bisher über host.el finden.
+ */
+export function attachLayer(el, layer) {
+  const qsa = el.querySelectorAll.bind(el);
+  const qs = el.querySelector.bind(el);
+  el.__layer = layer;
+  el.querySelectorAll = (s) => Array.prototype.slice.call(qsa(s)).concat(Array.prototype.slice.call(layer.querySelectorAll(s)));
+  el.querySelector = (s) => qs(s) || layer.querySelector(s);
+}
+
+/**
  * Inhalt neu setzen, ohne dass Bildlaufbereiche nach oben springen (Aktualisierung bei neuen Daten).
  * Merkt sich die Position von el, seinen Vorfahren und den Bildlaufbereichen darin (nach Klasse und Reihenfolge).
  */
@@ -52,6 +64,12 @@ export function setHtml(el, html) {
       if (n.scrollTop) inner[String(n.className).split(" ")[0] + "#" + i] = n.scrollTop;
     });
   el.innerHTML = html;
+  // Detailfenster (.edetail) liegen außerhalb des Bildlaufbereichs der Ansicht: in iOS hält ein
+  // scrollender Elternbereich sonst position:fixed fest (eckiger Kasten, ruckelndes Scrollen).
+  if (el.__layer) {
+    el.__layer.innerHTML = "";
+    Array.prototype.forEach.call(Element.prototype.querySelectorAll.call(el, ".edetail"), (n) => el.__layer.appendChild(n));
+  }
   if (Object.keys(inner).length)
     Array.prototype.forEach.call(el.querySelectorAll(SCROLLERS), (n, i) => {
       const v = inner[String(n.className).split(" ")[0] + "#" + i];

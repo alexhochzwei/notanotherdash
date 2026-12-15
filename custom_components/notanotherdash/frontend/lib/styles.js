@@ -192,7 +192,7 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .home{display:contents}
 .root.inview .home{display:none}
 .root.inview .view{display:block}
-.view .card{position:relative;border-radius:30px;background:rgba(255,255,255,.05);border:1px solid var(--line);padding:16px 18px}
+.view .card,.vlayer .card{position:relative;border-radius:30px;background:rgba(255,255,255,.05);border:1px solid var(--line);padding:16px 18px}
 .ehint{max-width:560px;margin:80px auto;text-align:center;font-size:15px;line-height:1.5;color:var(--ink2)}
 .ehint.small{margin:20px 0;text-align:left;font-size:13.5px}
 .cap{font-size:12.5px;font-weight:500;color:rgba(245,238,233,.66)}
@@ -645,6 +645,7 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .toast{bottom:calc(var(--dockb) + 78px);white-space:normal;max-width:88%;text-align:center}
 
 .sheet{left:0;right:0;top:0;bottom:0;border-radius:0;border:0;border-top:var(--sat) solid transparent;padding:18px 16px calc(24px + var(--sab));gap:14px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.edsheet{overflow:hidden}
 .shead{flex-wrap:wrap;gap:12px}
 .shead > div:first-child{flex:1 1 auto;min-width:0}
 .sname{font-size:26px}
@@ -660,16 +661,16 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .detail{left:12px;right:12px;width:auto;max-width:none;-webkit-transform:translateY(-50%);transform:translateY(-50%)}
 
 .view{left:16px;right:16px;top:calc(18px + var(--sat));bottom:calc(var(--dockb) + 72px)}
-.view .card{border-radius:24px;padding:14px 16px}
+.view .card,.vlayer .card{border-radius:24px;padding:14px 16px}
 .phead{flex-wrap:wrap;align-items:center;gap:10px 8px;margin-bottom:14px}
 .phead > div:first-child{flex:1 1 auto}
 .phead.wide > div:first-child{flex-basis:100%}
 .phead.wide .pacts{flex:1 0 100%;margin-left:0;justify-content:flex-start}
 .ptitle{font-size:26px}
 .cgrid{grid-template-columns:minmax(0,1fr);gap:10px}
-.view .ccard{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:center;padding:12px 12px 12px 16px}
-.view .ccard > *{grid-column:1}
-.view .ccard .cset{grid-column:2;grid-row:1 / span 3;margin-top:0;gap:6px}
+.view .ccard,.vlayer .ccard{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:center;padding:12px 12px 12px 16px}
+.view .ccard > *,.vlayer .ccard > *{grid-column:1}
+.view .ccard .cset,.vlayer .ccard .cset{grid-column:2;grid-row:1 / span 3;margin-top:0;gap:6px}
 .ccard .ctarget{flex:none;width:84px;font-size:19px}
 .ccard .cset .round{width:40px;height:40px}
 .cnow{font-size:32px}
@@ -687,6 +688,7 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .erow,.erow.half{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
 .chead{flex-wrap:wrap;gap:8px 10px}
 .chead .leg{order:3;flex:1 0 100%;margin-left:0;flex-wrap:wrap;gap:6px 12px}
+.chead .leg + .emore{margin-left:auto}
 .yax,.pwrap{height:150px}
 .gplot{grid-template-columns:minmax(0,1fr);gap:0;margin-top:14px}
 .gtoday{padding:30px 0 0;border-left:0;border-top:1px solid var(--line);margin-top:14px}
