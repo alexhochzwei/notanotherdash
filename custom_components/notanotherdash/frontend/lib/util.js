@@ -79,3 +79,54 @@ export function setHtml(el, html) {
     if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1];
   });
 }
+
+// Während gescrollt wird, keine Neuaufbauten: ein innerHTML-Tausch mitten im Wischen bremst iOS aus
+// (Ruckeln, der Bildlauf bleibt stehen). Aufgeschobene Aufrufe laufen, sobald der Bildlauf ruht.
+const SCROLL_IDLE_MS = 300;
+let touching = false;
+let moved = false;
+let lastScroll = 0;
+let flushTimer = null;
+const pending = new Map();
+let deferId = 0;
+
+/** Bildlauf im Shadow-Root beobachten (scroll steigt nicht auf, daher capture). */
+export function watchScroll(root) {
+  const opt = { capture: true, passive: true };
+  root.addEventListener("scroll", () => { lastScroll = Date.now(); moved = true; }, true);
+  root.addEventListener("touchstart", () => { touching = true; moved = false; }, opt);
+  const end = () => {
+    touching = false;
+    if (moved) lastScroll = Date.now();
+  };
+  root.addEventListener("touchend", end, opt);
+  root.addEventListener("touchcancel", end, opt);
+}
+
+/** Läuft gerade ein Bildlauf (Finger wischt oder Schwung läuft aus)? Ein Tippen zählt nicht. */
+export function scrollBusy(now) {
+  return (touching && moved) || (now || Date.now()) - lastScroll < SCROLL_IDLE_MS;
+}
+
+function flush() {
+  flushTimer = null;
+  if (scrollBusy()) {
+    flushTimer = setTimeout(flush, 150);
+    return;
+  }
+  const fns = Array.from(pending.values());
+  pending.clear();
+  fns.forEach((f) => f());
+}
+
+/** obj[method] während des Bildlaufs aufschieben; nur der letzte Aufruf je Methode läuft danach. */
+export function deferWhileScrolling(obj, method) {
+  const orig = obj[method].bind(obj);
+  const key = ++deferId + ":" + method;
+  obj[method] = function () {
+    const args = arguments;
+    if (!scrollBusy()) return orig.apply(null, args);
+    pending.set(key, () => orig.apply(null, args));
+    if (!flushTimer) flushTimer = setTimeout(flush, 150);
+  };
+}
