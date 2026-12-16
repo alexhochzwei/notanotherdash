@@ -76,6 +76,7 @@ Oben im Tab **Brenner** steht das **Anlagenschema** („Anlage jetzt“): Kessel
 - **Brennerstarts heute / Brennerlaufzeit heute** (optional): Helfer, die um Mitternacht auf 0 springen, mit Langzeitstatistik. Für den Verlauf über 30 Tage. Die erste Stunde jedes Tages wird übergangen, weil sie noch den Endstand des Vortags enthält.
 - **Energie je Einheit Gas** (kWh/m³), **kleinste und größte Brennerleistung** (kW, Typenschild): Leistung je Lauf, Modulationsbereich und der Hinweis, wenn der Bedarf unter der Mindestleistung liegt. Die Leistung je Lauf kommt aus den Zählerschritten im Lauf, daher braucht der Gaszähler Rohwerte je Impuls.
 - **Kesselrücklauf** (optional, mit **Taupunkt**, Standard 55 °C): Brennwertnutzung = Anteil der Brennzeit mit Rücklauf unter dem Taupunkt.
+- **Speichertemperatur** (optional): Fühler im oder am Warmwasserspeicher. Die Wärme in den Speicher ergibt sich aus den Temperaturanstiegen × Speichervolumen × 1,163 Wh/(l·K) (mit Speicherladeleitung zählen nur Anstiege während der Ladung); über den Kesselwirkungsgrad (Standard 95 %) in Gas zurückgerechnet. „Nach Verwendung“ zeigt dann „Speicher (Warmwasser)“ und „Heizkreise“ statt der geschätzten Grundlast.
 - **Speicherladeleitung** (optional): Ein Lauf zählt als Warmwasser, wenn die Leitung währenddessen um mindestens 10 K wärmer wird. Dann zeigt der Zeitstrahl Warmwasser getrennt und die Effizienz den Warmwasseranteil am Gas.
 
 ### Heizkreise einrichten

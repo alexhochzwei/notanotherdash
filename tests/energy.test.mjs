@@ -180,3 +180,26 @@ test("Live-Rest seit der letzten abgeschlossenen Stunde", () => {
   assert.equal(liveTail(rows, "13", "W"), 0);
   assert.equal(liveTail([{ start: "2026-12-14T00:00:00Z", state: 1 }, { start: "2026-12-13T00:00:00Z", state: 3 }], "1.5", "kWh"), 0.5);
 });
+
+import { tankHeatKwh, tankGasSplit } from "../custom_components/notanotherdash/frontend/lib/energycalc.js";
+
+test("Speicherwärme aus Temperaturanstiegen", () => {
+  const m = 300000;
+  const rows = [45, 44.8, 45.0, 50, 55, 54, 53, 58].map((v, i) => ({ start: i * m, mean: v }));
+  // Anstiege ≥ 0,3 K: 5 + 5 + 5 = 15 K → 200 l × 15 K × 1,163 Wh = 3,489 kWh
+  assert.ok(Math.abs(tankHeatKwh(rows, 200, 0, 0.3) - 3.489) < 1e-9);
+  // ab Zeitpunkt: nur der letzte Anstieg
+  assert.ok(Math.abs(tankHeatKwh(rows, 200, 7 * m, 0.3) - 1.163) < 1e-9);
+  // Mit Ladeleitung: nur Anstiege, während sie ≥ 5 K wärmer ist (hier nur bei 3 und 4)
+  const load = [30, 30, 30, 60, 62, 40, 40, 45].map((v, i) => ({ start: i * m, mean: v }));
+  assert.ok(Math.abs(tankHeatKwh(rows, 200, 0, 0.3, load) - 2.326) < 1e-9);
+  assert.equal(tankHeatKwh([], 200, 0, 0.3), 0);
+});
+
+test("Gas auf Speicher und Heizkreise", () => {
+  const s = tankGasSplit(5, 9.88, 0.95, 10.4); // 9,88 kWh Wärme ÷ 0,95 ÷ 10,4 = 1,0 m³
+  assert.ok(Math.abs(s.tank - 1) < 1e-9);
+  assert.ok(Math.abs(s.heating - 4) < 1e-9);
+  assert.equal(tankGasSplit(0.5, 100, 0.95, 10.4).heating, 0);
+  assert.equal(tankGasSplit(5, 1, 0, 10.4), null);
+});

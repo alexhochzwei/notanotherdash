@@ -300,3 +300,46 @@ export function breakdown(total, parts, restName, maxItems) {
   const all = rest != null ? Math.max(total, sum) : sum;
   return items.map((p) => Object.assign({}, p, { share: all > 0 ? p.value / all : 0 }));
 }
+
+/** Spezifische Wärme von Wasser: 1,163 Wh je Liter und Kelvin. */
+export const WATER_WH_PER_L_K = 1.163;
+/** Speicherladung: Ladeleitung mindestens so viel wärmer als der Speicher. */
+export const LOAD_K = 5;
+
+/**
+ * Wärme, die in den Speicher ging (kWh): Summe der Temperaturanstiege des Speichers × Volumen × 1,163 Wh/(l·K).
+ * Nachgeladene Wärme ersetzt Zapfung und Verluste, deshalb zählt jeder Anstieg.
+ * rows: Speichertemperatur [{start, mean}], fromMs: ab wann, minRise: kleinere Anstiege sind Rauschen (K).
+ * loadRows (optional): Speicherladeleitung; dann zählt ein Anstieg nur, wenn die Leitung um LOAD_K wärmer ist.
+ */
+export function tankHeatKwh(rows, volumeL, fromMs, minRise, loadRows) {
+  const t = (r) => (typeof r.start === "number" ? r.start : Date.parse(r.start));
+  const pts = (rows || []).filter((r) => r.mean != null && isFinite(r.mean)).map((r) => ({ t: t(r), v: r.mean })).sort((a, b) => a.t - b.t);
+  const load = {};
+  (loadRows || []).forEach((r) => {
+    if (r.mean != null && isFinite(r.mean)) load[t(r)] = r.mean;
+  });
+  const gate = loadRows && loadRows.length;
+  let k = 0;
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].t < fromMs) continue;
+    const d = pts[i].v - pts[i - 1].v;
+    if (d < (minRise || 0) || d <= 0) continue;
+    if (gate) {
+      const l = load[pts[i].t] != null ? load[pts[i].t] : load[pts[i - 1].t];
+      if (l == null || l < pts[i - 1].v + LOAD_K) continue;
+    }
+    k += d;
+  }
+  return (k * (volumeL || 0) * WATER_WH_PER_L_K) / 1000;
+}
+
+/**
+ * Gas aufteilen in Speicher und Heizkreise: Speicherwärme zurück in Gas (÷ Wirkungsgrad ÷ kWh je Einheit),
+ * der Rest des Gases ging an die Heizkreise.
+ */
+export function tankGasSplit(totalGas, tankKwh, efficiency, kwhPerUnit) {
+  if (totalGas == null || !isFinite(totalGas) || !(efficiency > 0) || !(kwhPerUnit > 0)) return null;
+  const tankGas = Math.min(totalGas, Math.max(0, tankKwh || 0) / efficiency / kwhPerUnit);
+  return { tank: tankGas, heating: Math.max(0, totalGas - tankGas) };
+}
