@@ -55,6 +55,17 @@ function radiator(x, y, h, color) {
   return s;
 }
 
+/** Speicher als Symbol: stehender Behälter, gefüllt in der Farbe der Speichertemperatur. */
+function tank(x, y, h, color) {
+  return (
+    '<rect x="' + x + '" y="' + y + '" width="64" height="' + h + '" rx="18" fill="#2a2226" stroke="rgba(245,238,233,.25)"/>' +
+    '<rect x="' + (x + 7) + '" y="' + (y + 7) + '" width="50" height="' + (h - 14) + '" rx="12" fill="' + color + '" fill-opacity=".55"/>'
+  );
+}
+
+/** Ab diesem Abstand (K) zum Kesselvorlauf gilt die Ladeleitung als durchströmt. */
+const LOAD_GAP_K = 8;
+
 /** Flamme (Brenner): leuchtend, wenn an. */
 function flame(cx, cy, on) {
   const c = on ? "#ff8f5c" : "#5b5155";
@@ -72,14 +83,18 @@ function flame(cx, cy, on) {
 /**
  * Anlagenschema als HTML (SVG).
  * p: { burner: true|false|null, burnerMs (ms seit Start/Ende oder null), outdoor (°C oder null),
- *      circuits: [{ name, color, flow, ret }] (Live-Werte in °C oder null) }
+ *      boilerFlow (Kesselvorlauf °C oder null),
+ *      circuits: [{ name, color, flow, ret }] (Live-Werte in °C oder null),
+ *      dhw: { load, tank } oder null (Speicherladeleitung und Speichertemperatur in °C) }
  */
 export function schemaSvg(p) {
   const list = (p.circuits || []).slice(0, 2);
   const W = 640;
   const rowH = 96;
   const top = 34;
-  const H = top + Math.max(1, list.length) * rowH + 14;
+  const dhw = p.dhw || null;
+  const dhwH = dhw ? 64 : 0;
+  const H = top + Math.max(1, list.length) * rowH + dhwH + 14;
   const kx = 24;
   const kw = 112;
   const ky = top + 4;
@@ -93,6 +108,8 @@ export function schemaSvg(p) {
   s += '<rect x="' + kx + '" y="' + ky + '" width="' + kw + '" height="' + kh + '" rx="14" fill="#2a2226" stroke="' + (on ? "rgba(255,143,92,.7)" : "rgba(245,238,233,.25)") + '" stroke-width="1.5"/>';
   s += '<text class="sl" x="' + (kx + kw / 2) + '" y="' + (ky + 22) + '" text-anchor="middle">Kessel</text>';
   s += flame(kx + kw / 2, ky + kh / 2 + 2, on);
+  if (p.boilerFlow !== undefined)
+    s += '<text class="sv" x="' + (kx + kw / 2) + '" y="' + (ky + 44) + '" text-anchor="middle" fill="' + pipeColor(p.boilerFlow) + '">VL ' + esc(deg(p.boilerFlow)) + "</text>";
   s +=
     '<text class="ss" x="' + (kx + kw / 2) + '" y="' + (ky + kh - 26) + '" text-anchor="middle"' + (on ? ' fill="#ff8f5c"' : "") + ">" +
     (p.burner == null ? "Brenner –" : on ? "Brenner an" : "Brenner aus") + "</text>";
@@ -136,8 +153,25 @@ export function schemaSvg(p) {
     s += '<text class="ss" x="' + W + '" y="' + (y0 + 66) + '" text-anchor="end">' + (spread == null ? "keine Werte" : moving ? "in Betrieb" : "steht") + "</text>";
   });
 
+  if (dhw) {
+    const y0 = top + Math.max(1, list.length) * rowH;
+    const yl = y0 + 30;
+    const cl = pipeColor(dhw.load);
+    const loading = ok(dhw.load) && ok(p.boilerFlow) && p.boilerFlow - dhw.load <= LOAD_GAP_K && dhw.load > 30;
+    s += '<text class="sl" x="' + (px0 + 18) + '" y="' + (y0 + 8) + '" fill="#c9a6ff">Speicher</text>';
+    s += '<path d="M' + px0 + " " + yl + "H" + px1 + '" stroke="' + cl + '" stroke-width="9" stroke-linecap="round"/>';
+    if (loading) s += '<path class="sfl" d="M' + px0 + " " + yl + "H" + px1 + '" stroke="rgba(255,255,255,.45)" stroke-width="3" stroke-dasharray="3 17" stroke-linecap="round"/>';
+    s += '<path d="M' + (px0 + 40) + " " + (yl - 5) + "l7 5 -7 5" + '" fill="none" stroke="#1b1619" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    s += badge((px0 + px1) / 2, yl, "Ladung " + deg(dhw.load), cl);
+    s += tank(px1 + 8, y0 + 4, 52, pipeColor(dhw.tank));
+    s +=
+      '<text class="sv" x="' + W + '" y="' + (y0 + 24) + '" text-anchor="end" fill="#c9a6ff">' +
+      (ok(dhw.tank) ? esc(deg(dhw.tank)) : dhw.tank === undefined ? "" : "–") + "</text>";
+    s += '<text class="ss" x="' + W + '" y="' + (y0 + 42) + '" text-anchor="end">' + (!ok(dhw.load) ? "keine Werte" : loading ? "lädt" : "steht") + "</text>";
+  }
+
   return (
-    '<svg class="schema" width="100%" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Anlagenschema: Kessel und Heizkreise mit Vor- und Rücklauf">' +
+    '<svg class="schema" width="100%" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Anlagenschema: Kessel, Heizkreise und Speicher mit Vor- und Rücklauf">' +
     s +
     "</svg>"
   );

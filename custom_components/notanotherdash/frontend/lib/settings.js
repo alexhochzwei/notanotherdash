@@ -228,7 +228,8 @@ class Settings {
         ) +
         this._sec(
           "Fühler",
-          this._entRow("boiler_return_entity", "Kesselrücklauf", "Für die Brennwertnutzung", tempOnly) +
+          this._entRow("boiler_flow_entity", "Kesselvorlauf", "Wasser am Kesselausgang, fürs Anlagenschema", tempOnly) +
+            this._entRow("boiler_return_entity", "Kesselrücklauf", "Für die Brennwertnutzung", tempOnly) +
             this._numRow("condensing_temp", "Taupunkt", "Leer = 55 °C", "°C") +
             this._entRow("dhw_flow_entity", "Speicherladeleitung", "Warmwasser-Läufe erkennen (+10 K)", tempOnly) +
             this._entRow("dhw_tank_entity", "Speichertemperatur", "Wärme in den Speicher messen: Gas teilt sich in Speicher und Heizkreise", tempOnly) +

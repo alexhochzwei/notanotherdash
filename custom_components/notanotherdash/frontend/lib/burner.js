@@ -222,7 +222,9 @@ export class BurnerTab {
         burner: burner,
         burnerMs: burner != null && isFinite(changed) ? now - changed : null,
         outdoor: live(st.outdoor_temp_entity || st.energy_temp_entity),
-        circuits: circuits
+        boilerFlow: st.boiler_flow_entity ? live(st.boiler_flow_entity) : undefined,
+        circuits: circuits,
+        dhw: st.dhw_flow_entity ? { load: live(st.dhw_flow_entity), tank: st.dhw_tank_entity ? live(st.dhw_tank_entity) : undefined } : null
       })
     );
   }
