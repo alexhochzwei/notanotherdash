@@ -52,3 +52,16 @@ test("Namen werden entschärft", () => {
   const s = schemaSvg({ burner: false, circuits: [{ name: "<b>A</b>", color: "#fff", flow: 30, ret: 28 }] });
   assert.doesNotMatch(s, /<b>A<\/b>/);
 });
+
+test("Kesselvorlauf und Speicherstrang", () => {
+  const s = schemaSvg({ burner: true, boilerFlow: 49, circuits: two, dhw: { load: 45, tank: 52.3 } });
+  assert.match(s, /VL 49,0°/);
+  assert.match(s, /Ladung 45,0°/);
+  assert.match(s, /52,3°/);
+  assert.match(s, /lädt/);
+  assert.equal((s.match(/class="sfl"/g) || []).length, 2);
+  const k = schemaSvg({ burner: false, boilerFlow: 49, circuits: two, dhw: { load: 34 } });
+  assert.match(k, /steht/);
+  const n = schemaSvg({ burner: false, circuits: two });
+  assert.doesNotMatch(n, /Speicher<|Ladung/);
+});
