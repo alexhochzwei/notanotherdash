@@ -10,6 +10,7 @@ import { BurnerTab } from "./burner.js";
 import { CircuitTab } from "./circuits.js";
 import { DhwTab } from "./dhw.js";
 import { ElAnalysis } from "./elan.js";
+import { GasAnalysis } from "./gasan.js";
 import { SETTLE_MS } from "./dhwcalc.js";
 import { energyFactor } from "./burnercalc.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown, tankHeatKwh, tankGasSplit } from "./energycalc.js";
@@ -58,6 +59,7 @@ export class EnergyView {
     this.circuits = new CircuitTab(this);
     this.dhw = new DhwTab(this);
     this.elan = new ElAnalysis(this);
+    this.gasan = new GasAnalysis(this);
     this.devSort = "now";
     this.visible = false;
   }
@@ -251,6 +253,7 @@ export class EnergyView {
     if (this.showsCircuits()) this.circuits.ensure(true);
     if (this.showsDhw()) this.dhw.ensure(true);
     if (this.detail === "el") this.elan.ensure(true);
+    if (this.detail === "gas" && this.activeGasTab() === "trend") this.gasan.ensure(true);
   }
 
   /** Tabs der Gas-Analyse, je nach Einrichtung: [[key, Titel]]; nur „Modell“ heißt ohne Tabs. */
@@ -260,6 +263,7 @@ export class EnergyView {
     if (this.circuits.enabled()) t.push(["circuits", "Heizkreise"]);
     if (this.dhw.enabled()) t.push(["dhw", "Warmwasser"]);
     t.push(["model", "Modell"]);
+    t.push(["trend", "Verlauf"]);
     return t;
   }
 
@@ -288,6 +292,7 @@ export class EnergyView {
     if (this.showsCircuits()) this.circuits.ensure(false);
     if (this.showsDhw()) this.dhw.ensure(false);
     if (this.detail === "el") this.elan.ensure(false);
+    if (this.detail === "gas" && this.activeGasTab() === "trend") this.gasan.ensure(false);
   }
 
   /** Summe je Teilzähler: heute bzw. über alle geladenen Tage. */
@@ -712,7 +717,16 @@ export class EnergyView {
             ? this.circuits.render({ now: now })
             : tab === "dhw"
               ? this.dhw.render({ now: now })
-              : this.gasModelBody(past, model, unit, gasToday, meters, now);
+              : tab === "trend"
+                ? this.gasan.render({
+                    now: now,
+                    unit: unit,
+                    gasToday: gasToday,
+                    price: ((this.data || {}).prices || {}).gas,
+                    base: this.baseT || 15,
+                    factor: energyFactor(this.host.settings().gas_kwh_per_unit, unit)
+                  })
+                : this.gasModelBody(past, model, unit, gasToday, meters, now);
       return this.detailShell("Gas – Analyse", body, tabs);
     }
     return this.detailShell("Gas – Analyse", this.gasModelBody(past, model, unit, gasToday, meters, now));
@@ -904,6 +918,7 @@ export class EnergyView {
   bind() {
     const el = this.host.el;
     this.elan.bind(el);
+    this.gasan.bind(el);
     Array.prototype.forEach.call(el.querySelectorAll("[data-devsort]"), (b) => {
       b.onclick = () => {
         this.devSort = b.getAttribute("data-devsort");
