@@ -129,7 +129,8 @@ class Settings {
           '<div class="row"><div><div class="t">Hintergrund-Farbton</div><div class="d">' + TINT_NAMES[TINTS[d.tint] ? d.tint : "plum"] + '</div></div><div style="margin-left:auto;display:flex;gap:10px">' +
             Object.keys(TINTS).map((k) => '<button class="tint' + ((d.tint || "plum") === k ? " on" : "") + '" data-tint="' + k + '" aria-label="' + TINT_NAMES[k] + '" style="background:' + TINTS[k] + '"></button>').join("") +
             "</div></div>" +
-            this._swRow("Temperaturverlauf in der Heizungskarte", "", d.show_graph !== false, 'data-flag="show_graph"')
+            this._swRow("Temperaturverlauf in der Heizungskarte", "", d.show_graph !== false, 'data-flag="show_graph"') +
+            this._swRow("Erklärungen anzeigen", "Rechenwege und Hinweise in den Kacheln; sonst einzeln über (i)", d.show_explanations === true, 'data-flagon="show_explanations"')
         )
       );
     }
@@ -741,6 +742,11 @@ class Settings {
     all(".sw[data-flag]").forEach((b) => (b.onclick = () => {
       const k = b.getAttribute("data-flag");
       this._setS(k, st()[k] === false);
+    }));
+    // Schalter, die standardmäßig aus sind.
+    all(".sw[data-flagon]").forEach((b) => (b.onclick = () => {
+      const k = b.getAttribute("data-flagon");
+      this._setS(k, st()[k] !== true);
     }));
     all(".sw[data-room]").forEach((b) => (b.onclick = () => {
       const id = b.getAttribute("data-room");

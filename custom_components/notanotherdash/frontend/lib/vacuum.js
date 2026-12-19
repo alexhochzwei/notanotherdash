@@ -364,7 +364,7 @@ export class VacuumView {
     return (
       '<section class="card vplan"><div class="chead"><div class="ctitle">Zeitplan</div><button class="scene sm" style="margin-left:auto" data-sheet="plan">' + (plan.length ? "Bearbeiten" : "Anlegen") + "</button></div>" +
       (rows || '<div class="cap">Kein Zeitplan</div>') +
-      (plan.length && st.presence_entity ? '<div class="cap">Bei Anwesenheit wird bis zur nächsten Abwesenheit gewartet, längstens bis Mitternacht.</div>' : "") +
+      (plan.length && st.presence_entity ? '<div class="cap expl">Bei Anwesenheit wird bis zur nächsten Abwesenheit gewartet, längstens bis Mitternacht.</div>' : "") +
       "</section>"
     );
   }

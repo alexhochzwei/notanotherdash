@@ -730,7 +730,7 @@ export class EnergyView {
       '<div class="ctitle" style="margin-top:16px">' +
       (from > midnight(now, -CHART_DAYS) ? "Seit " + new Date(from).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }) : "Letzte " + CHART_DAYS + " Tage") +
       "</div>" + this.partsList(p30, unit) +
-      '<div class="cap" style="margin-top:12px">' +
+      '<div class="cap expl" style="margin-top:12px">' +
       (this.host.settings().dhw_tank_entity
         ? "Speicher = gemessene Temperaturanstiege im Speicher × Volumen, über den Kesselwirkungsgrad in Gas zurückgerechnet; der Rest ging an die Heizkreise."
         : "Warmwasser = Grundlast aus dem Modell; der Rest wird nach der geschätzten Heizenergie der Thermostate auf die Räume verteilt.") +

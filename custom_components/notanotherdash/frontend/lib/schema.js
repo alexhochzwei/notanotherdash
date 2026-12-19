@@ -3,6 +3,7 @@
 
 import { esc } from "./util.js";
 import { fmtNum } from "./model.js";
+import { LOAD_K } from "./energycalc.js";
 
 /** Ab dieser Spreizung (K) gilt ein Kreis als durchströmt; wie ACTIVE_K in circuitcalc.js. */
 const FLOW_K = 0.5;
@@ -157,7 +158,9 @@ export function schemaSvg(p) {
     const y0 = top + Math.max(1, list.length) * rowH;
     const yl = y0 + 30;
     const cl = pipeColor(dhw.load);
-    const loading = ok(dhw.load) && ok(p.boilerFlow) && p.boilerFlow - dhw.load <= LOAD_GAP_K && dhw.load > 30;
+    // Unter der Speichertemperatur kann die Leitung nicht laden (sie würde den Speicher entladen).
+    const loading =
+      ok(dhw.load) && ok(p.boilerFlow) && p.boilerFlow - dhw.load <= LOAD_GAP_K && dhw.load > 30 && (!ok(dhw.tank) || dhw.load >= dhw.tank + LOAD_K);
     s += '<text class="sl" x="' + (px0 + 18) + '" y="' + (y0 + 8) + '" fill="#c9a6ff">Speicher</text>';
     s += '<path d="M' + px0 + " " + yl + "H" + px1 + '" stroke="' + cl + '" stroke-width="9" stroke-linecap="round"/>';
     if (loading) s += '<path class="sfl" d="M' + px0 + " " + yl + "H" + px1 + '" stroke="rgba(255,255,255,.45)" stroke-width="3" stroke-dasharray="3 17" stroke-linecap="round"/>';

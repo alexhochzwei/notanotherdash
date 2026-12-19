@@ -105,3 +105,16 @@ test("Klassen, Umrechnungen und Achse", () => {
   assert.equal(thirdsTop(20.7), 24);
   assert.equal(median([3, 1, 2]), 2);
 });
+
+test("markDhw: Leitung kälter als Speicher zählt nicht als Warmwasser", async () => {
+  const { markDhw } = await import("../custom_components/notanotherdash/frontend/lib/burnercalc.js");
+  const t0 = Date.UTC(2026, 11, 19, 6, 0);
+  const M = 60000;
+  const runs = [{ start: t0 + 10 * M, end: t0 + 25 * M }];
+  const line = [0, 5, 10, 15, 20, 25, 30].map((m, i) => ({ start: t0 + m * M, mean: i < 2 ? 30 : 44 }));
+  assert.equal(markDhw(runs, line)[0].dhw, true);
+  const tank = [{ start: t0, mean: 47 }];
+  assert.equal(markDhw(runs, line, tank)[0].dhw, false);
+  const cold = [{ start: t0, mean: 35 }];
+  assert.equal(markDhw(runs, line, cold)[0].dhw, true);
+});

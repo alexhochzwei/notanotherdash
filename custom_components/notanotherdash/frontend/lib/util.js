@@ -78,6 +78,39 @@ export function setHtml(el, html) {
   keep.forEach((k) => {
     if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1];
   });
+  decorateExpl(el);
+  if (el.__layer) decorateExpl(el.__layer);
+}
+
+// Erklärtexte: Kacheln mit .expl bekommen ein (i) am Titel, das nur ihren Text aufklappt.
+// Welche Kacheln offen sind, bleibt über Neuaufbauten erhalten (Schlüssel: Kacheltitel).
+const openExpl = new Set();
+
+function explKey(card) {
+  const t = card.querySelector(".ctitle") || card.querySelector(".ptitle");
+  return t ? t.textContent.trim() : "";
+}
+
+export function decorateExpl(root) {
+  if (!root || !root.querySelectorAll) return;
+  Array.prototype.forEach.call(Element.prototype.querySelectorAll.call(root, ".expl"), (n) => {
+    const card = n.closest(".card") || n.parentNode;
+    if (!card || card.querySelector(".ibtn")) return;
+    const key = explKey(card);
+    const at = card.querySelector(".ctitle") || card.querySelector(".ptitle");
+    const b = document.createElement("button");
+    b.className = "ibtn";
+    b.setAttribute("aria-label", "Erklärung");
+    b.textContent = "i";
+    if (key && openExpl.has(key)) card.classList.add("xopen");
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const on = card.classList.toggle("xopen");
+      if (key) on ? openExpl.add(key) : openExpl.delete(key);
+    };
+    if (at) at.appendChild(b);
+    else card.insertBefore(b, card.firstChild);
+  });
 }
 
 // Während gescrollt wird, keine Neuaufbauten: ein innerHTML-Tausch mitten im Wischen bremst iOS aus

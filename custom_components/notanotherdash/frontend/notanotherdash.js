@@ -570,6 +570,8 @@ class NotAnotherDashPanel extends HTMLElement {
     const root = this._q(".root");
     if (!root) return;
     root.classList.toggle("lite", lite);
+    // Erklärtexte (.expl): standardmäßig ausgeblendet, je Kachel über (i) aufklappbar.
+    root.classList.toggle("xpl", this._settings.show_explanations === true);
     const tint = TINTS[this._settings.tint] || TINTS.plum;
     this._q(".glow").style.background = "radial-gradient(closest-side, " + tint + " 0%, " + tint + " 96%, rgba(0,0,0,0) 100%)";
   }

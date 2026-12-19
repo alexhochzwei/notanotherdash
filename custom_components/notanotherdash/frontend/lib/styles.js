@@ -196,6 +196,11 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .ehint{max-width:560px;margin:80px auto;text-align:center;font-size:15px;line-height:1.5;color:var(--ink2)}
 .ehint.small{margin:20px 0;text-align:left;font-size:13.5px}
 .cap{font-size:12.5px;font-weight:500;color:rgba(245,238,233,.66)}
+.expl{display:none}
+.root.xpl .expl,.card.xopen .expl{display:block}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:-2px 0 0 8px;padding:0;vertical-align:middle;border-radius:50%;border:1px solid rgba(245,238,233,.28);background:none;color:rgba(245,238,233,.66);font:italic 600 12px Georgia,serif;cursor:pointer}
+.card.xopen .ibtn{background:rgba(245,238,233,.14);color:#f5eee9}
+.root.xpl .ibtn{display:none}
 .ctitle{font-size:14px;font-weight:500}
 .ekpis{display:flex;gap:14px}
 .ekpis .kpi{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;min-height:112px}
