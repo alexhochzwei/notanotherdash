@@ -724,6 +724,7 @@ export class EnergyView {
                     gasToday: gasToday,
                     price: ((this.data || {}).prices || {}).gas,
                     base: this.baseT || 15,
+                    baseLoad: model ? model.base : null,
                     factor: energyFactor(this.host.settings().gas_kwh_per_unit, unit)
                   })
                 : this.gasModelBody(past, model, unit, gasToday, meters, now);

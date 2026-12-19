@@ -45,25 +45,38 @@ export function slotWeather(temps, slot, base) {
   return n ? { hdd: h, temp: t / n } : null;
 }
 
+/** Tage eines Fensters, für die es einen Gaswert gibt. */
+export function dataDays(map, slot) {
+  return slot.days.filter((t) => map.has(t)).length;
+}
+
 /**
- * Witterungsbereinigter Vergleich: Gas je Heizgradtag jetzt gegen Vorperiode,
- * nur über Fenster, die in beiden Zeiträumen Gas und Temperatur haben.
+ * Heizgradindex: Heizgas je Heizgradtag = (Gas − Grundlast × Tage) / Heizgradtage.
+ * Die Grundlast (Warmwasser, Speicherverluste) hängt nicht vom Wetter ab und wird vorher abgezogen.
+ * Jetzt gegen Vorperiode, nur über Fenster, die in beiden Zeiträumen Gas und Temperatur haben.
  */
-export function perHdd(rows) {
+export function heatIndex(rows, baseLoad) {
+  const b = baseLoad > 0 ? baseLoad : 0;
   let g = 0;
   let h = 0;
   let pg = 0;
   let ph = 0;
   rows.forEach((r) => {
     if (r.today || r.value == null || r.prev == null || !r.w || !r.pw) return;
-    g += r.value;
+    g += r.value - b * (r.n || 1);
     h += r.w.hdd;
-    pg += r.prev;
+    pg += r.prev - b * (r.pn || 1);
     ph += r.pw.hdd;
   });
-  const cur = h > 1 ? g / h : null;
-  const prev = ph > 1 ? pg / ph : null;
+  const cur = h > 1 ? Math.max(0, g) / h : null;
+  const prev = ph > 1 ? Math.max(0, pg) / ph : null;
   return { cur: cur, prev: prev, change: cur != null && prev != null && prev > 0 ? cur / prev - 1 : null, hdd: h, prevHdd: ph };
+}
+
+/** Index eines einzelnen Fensters; an milden Tagen (unter minHdd) zu unruhig, dann null. */
+export function rowIndex(value, n, w, baseLoad, minHdd) {
+  if (value == null || !w || w.hdd < minHdd) return null;
+  return Math.max(0, value - (baseLoad > 0 ? baseLoad : 0) * n) / w.hdd;
 }
 
 export class GasAnalysis {
@@ -111,10 +124,16 @@ export class GasAnalysis {
     const price = ctx.price;
     const sl = slots(this.range, now);
     const rows = series(d.total, null, sl, localMidnight(now), ctx.gasToday).map((r, i) =>
-      Object.assign(r, { w: slotWeather(d.temps, sl.slots[i], ctx.base), pw: slotWeather(d.temps, sl.prev[i], ctx.base) })
+      Object.assign(r, {
+        w: slotWeather(d.temps, sl.slots[i], ctx.base),
+        pw: slotWeather(d.temps, sl.prev[i], ctx.base),
+        n: dataDays(d.total, sl.slots[i]),
+        pn: dataDays(d.total, sl.prev[i])
+      })
     );
     const cmp = compare(rows);
-    const ph = perHdd(rows);
+    const ph = heatIndex(rows, ctx.baseLoad);
+    this.baseLoad = ctx.baseLoad;
     const fc = forecast(d.total, now, ctx.gasToday);
     const rg = RANGES.filter((x) => x[0] === this.range)[0];
     const amt = (v) => (ok(v) ? fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0) + " " + esc(unit) : "–");
@@ -134,15 +153,17 @@ export class GasAnalysis {
       '<div class="ctitle">Vergleich & Prognose</div><div class="estats" style="margin-top:10px">' +
       line("Dieser Zeitraum", amt(cmp.total) + eur(cmp.total)) +
       line(rg[2], cmp.prevTotal != null ? amt(cmp.prevTotal) + (ok(cmp.change) ? ' · <b class="' + tone(cmp.change) + '">' + pct(cmp.change) + "</b>" : "") : "keine Werte") +
-      line("Witterungsbereinigt", ok(ph.change) ? '<b class="' + tone(ph.change) + '">' + pct(ph.change) + "</b> je Heizgradtag" : "–") +
+      line("Heizgradindex", ok(ph.cur) ? fmtNum(ph.cur, 3) + " " + esc(unit) + "/HGT" + (ok(ph.change) ? ' · <b class="' + tone(ph.change) + '">' + pct(ph.change) + "</b>" : "") : "–") +
+      line(rg[2], ok(ph.prev) ? fmtNum(ph.prev, 3) + " " + esc(unit) + "/HGT" : "–") +
       line("Ø je Tag", nDays ? amt(cmp.total / nDays) + eur(cmp.total / nDays) : "–") +
       line("Heizgradtage", fmtNum(hddSum, 0) + (ph.prevHdd > 0 ? " · " + rg[2] + " " + fmtNum(rows.reduce((a, r) => a + (r.pw ? r.pw.hdd : 0), 0), 0) : "")) +
       '<div class="bsep"></div>' +
       line("Hochrechnung " + MON[new Date(fc.monthStart).getMonth()], amt(fc.month) + eur(fc.month)) +
       line("Hochrechnung Jahr", amt(fc.year) + eur(fc.year)) +
       "</div>" +
-      '<div class="cap expl" style="margin-top:10px">Witterungsbereinigt: Gas je Heizgradtag (Heizgrenze ' + fmtNum(ctx.base, 1) +
-      " °C) gegen die Vorperiode; so zählt nur, was nicht am Wetter liegt. Monat: bisher + Ø der letzten 14 Tage für den Rest. Jahr: " +
+      '<div class="cap expl" style="margin-top:10px">Heizgradindex = (Gas − Grundlast × Tage) ÷ Heizgradtage: Heizgas je Heizgradtag (Heizgrenze ' + fmtNum(ctx.base, 1) +
+      " °C), ohne Warmwasser und Speicherverluste" + (ctx.baseLoad > 0 ? " (Grundlast " + fmtNum(ctx.baseLoad, 2) + " " + esc(unit) + "/Tag aus dem Modell)" : " (Grundlast noch unbekannt, nichts abgezogen)") +
+      ". Sinkt er gegen die Vorperiode, heizt das Haus sparsamer – unabhängig vom Wetter. Monat: bisher + Ø der letzten 14 Tage für den Rest. Jahr: " +
       (fc.yearMeasured ? "letzte 365 Tage." : "Ø der letzten " + fc.basisDays + " Tage × 365, bis ein Jahr Daten da ist (im Winter zu hoch).") +
       (price > 0 ? " Kosten ohne Grundpreis." : "") +
       "</div>";
@@ -181,6 +202,7 @@ export class GasAnalysis {
       .map((r, i) => (i % every === (n - 1) % every || i === n - 1 ? '<span style="position:absolute;left:' + (((i + 0.5) / n) * 100).toFixed(2) + '%;transform:translateX(-50%)">' + (r.today ? (monthly ? MON[new Date(r.start).getMonth()] : "heute") : this.label(r, monthly, true)) + "</span>" : ""))
       .join("");
     const r = sel != null ? rows[sel] : rows[n - 1];
+    r.idx = r.today ? null : rowIndex(r.value, r.n, r.w, this.baseLoad, monthly ? 10 : 3);
     const amt = (v) => (ok(v) ? fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0) + " " + esc(unit) : "–");
     const info =
       '<div class="einfo">' +
@@ -188,6 +210,7 @@ export class GasAnalysis {
       (factor && ok(r.value) ? ' · <span class="cap">' + fmtNum(r.value * factor, 0) + " kWh</span>" : "") +
       (price > 0 && ok(r.value) ? " · " + fmtEuro(r.value * price) : "") +
       (r.w ? ' · <span class="cap">Ø ' + fmtNum(r.w.temp, 1) + " °C · " + fmtNum(r.w.hdd, monthly ? 0 : 1) + " HGT</span>" : "") +
+      (ok(r.idx) ? ' · <span class="cap">Index ' + fmtNum(r.idx, 3) + "</span>" : "") +
       (r.prev != null ? ' · <span class="cap">' + rg[2] + " " + amt(r.prev) + (r.pw ? " bei Ø " + fmtNum(r.pw.temp, 1) + " °C" : "") + "</span>" : "") +
       "</div>";
     return (

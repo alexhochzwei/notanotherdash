@@ -85,7 +85,7 @@ Zeitraum oben umschaltbar: Woche, Monat, Quartal (je Tag) oder Jahr (je Monat). 
 
 ### Gas – Analyse: Verlauf
 
-Tab **Verlauf**: Gas je Tag bzw. Monat mit umschaltbarem Zeitraum (Woche, Monat, Quartal, Jahr), Vorperiode als gestrichelte Linie, Balken antippen für Menge, kWh, Kosten, Ø-Außentemperatur und Heizgradtage (auch der Vorperiode). Darunter **Vergleich & Prognose**: Zeitraum gegen Vorperiode, **witterungsbereinigt** (Gas je Heizgradtag gegen die Vorperiode), Ø je Tag, Heizgradtage und Hochrechnung für Monat und Jahr (Kosten ohne Grundpreis).
+Tab **Verlauf**: Gas je Tag bzw. Monat mit umschaltbarem Zeitraum (Woche, Monat, Quartal, Jahr), Vorperiode als gestrichelte Linie, Balken antippen für Menge, kWh, Kosten, Ø-Außentemperatur, Heizgradtage und Index (ab 3 Heizgradtagen; auch die Vorperiode). Darunter **Vergleich & Prognose**: Zeitraum gegen Vorperiode, **Heizgradindex** = (Gas − Grundlast × Tage) ÷ Heizgradtage, also Heizgas je Heizgradtag ohne Warmwasser und Speicherverluste (Grundlast aus dem Modell), gegen die Vorperiode; Ø je Tag, Heizgradtage und Hochrechnung für Monat und Jahr (Kosten ohne Grundpreis).
 
 ### Erklärungen
 
