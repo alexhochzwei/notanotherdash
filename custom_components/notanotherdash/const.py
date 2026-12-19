@@ -1,7 +1,7 @@
 """Konstanten für Not Another Dash."""
 
 DOMAIN = "notanotherdash"
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 PANEL_URL = "notanotherdash"
 STATIC_URL = "/notanotherdash_static"
 STORAGE_KEY = "notanotherdash.settings"

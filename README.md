@@ -83,6 +83,10 @@ Oben im Tab **Brenner** steht das **Anlagenschema** („Anlage jetzt“): Kessel
 
 Zeitraum oben umschaltbar: Woche, Monat, Quartal (je Tag) oder Jahr (je Monat). Die Balken zeigen den einzeln gemessenen Teil (Messsteckdosen, ohne Unterzähler aus den Energie-Einstellungen) kräftig und den ungemessenen Rest hell; die gestrichelte Linie ist die Vorperiode (Vorwoche, Vormonat, Vorquartal, Vorjahr). Einen Balken antippen zeigt Datum, kWh, Kosten, Anteil ungemessen und den Wert der Vorperiode. Darunter: **Vergleich & Prognose** (Zeitraum gegen Vorperiode, Ø je Tag, Hochrechnung laufender Monat und Jahr in kWh und €), **Grundlast** (Median der Stundenverbräuche nachts 1–5 Uhr, als W, kWh und €/Jahr, Verlauf der letzten 90 Nächte), **Nach Gerät · heute** und **Ungemessener Rest** im gewählten Zeitraum.
 
+### Gas – Analyse: Verlauf
+
+Tab **Verlauf**: Gas je Tag bzw. Monat mit umschaltbarem Zeitraum (Woche, Monat, Quartal, Jahr), Vorperiode als gestrichelte Linie, Balken antippen für Menge, kWh, Kosten, Ø-Außentemperatur, Heizgradtage und Index (ab 3 Heizgradtagen; auch die Vorperiode). Darunter **Vergleich & Prognose**: Zeitraum gegen Vorperiode, **Heizgradindex** = (Gas − Grundlast × Tage) ÷ Heizgradtage, also Heizgas je Heizgradtag ohne Warmwasser und Speicherverluste (Grundlast aus dem Modell), gegen die Vorperiode; Ø je Tag, Heizgradtage und Hochrechnung für Monat und Jahr (Kosten ohne Grundpreis).
+
 ### Erklärungen
 
 Rechenwege und Hinweise in den Kacheln sind standardmäßig ausgeblendet. Ein kleines (i) am Kacheltitel klappt den Text dieser Kachel auf. Unter Einstellungen → Darstellung → „Erklärungen anzeigen“ erscheinen alle dauerhaft.

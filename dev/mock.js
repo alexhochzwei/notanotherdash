@@ -162,6 +162,16 @@ window.__hass = {
         (msg.statistic_ids || []).forEach((id, n) => {
           out[id] = [];
           // Heizkreise und Außentemperatur: Zeitreihe je Periode (5 Minuten oder Stunde), Gas: Tagesänderungen.
+          // Gas je Tag: Heizbedarf nach Außentemperatur (wie unten) plus Warmwasser.
+          if (id === "sensor.gaszahler" && msg.period === "day") {
+            const t0 = Date.parse(msg.start_time);
+            for (let t = new Date(new Date(t0).toDateString()).getTime(); t < now; t += 24 * H) {
+              const out_t = 4 + 3 * Math.sin(t / (9 * 24 * H)) + 9 * Math.cos(((new Date(t).getMonth() + 0.5) / 12) * 2 * Math.PI + Math.PI);
+              const v = 0.6 + 0.42 * Math.max(0, 15 - out_t);
+              out[id].push({ start: t, change: t > now - 24 * H ? v * 0.5 : v });
+            }
+            return;
+          }
           // Strom: Tageswerte mit Wochenrhythmus, Messsteckdosen als Teil davon; Stunden mit Grundlast nachts.
           if (id === "sensor.stromzahler" || /_energy$/.test(id)) {
             const t0 = Date.parse(msg.start_time);

@@ -706,7 +706,7 @@ nav.dock{left:12px;right:12px;bottom:var(--dockb);-webkit-transform:none;transfo
 .edsheet .ptitle{font-size:26px}
 .edsheet > .chead > .round{order:2}
 .etabs{order:3;flex:1 0 100%;margin-left:0}
-.etab{flex:1;padding:0 6px;white-space:nowrap;min-width:0}
+.etab{flex:1 1 auto;padding:0 4px;white-space:nowrap;min-width:0;font-size:12.5px}
 .epart{grid-template-columns:minmax(0,1.5fr) minmax(40px,1fr) 64px 38px}
 .chd,.crow{grid-template-columns:minmax(0,1.6fr) 62px 70px 70px;gap:8px;font-size:12.5px}
 .chd span:nth-child(2),.crow .bar{display:none}
