@@ -9,6 +9,7 @@ import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { CircuitTab } from "./circuits.js";
 import { DhwTab } from "./dhw.js";
+import { ElAnalysis } from "./elan.js";
 import { SETTLE_MS } from "./dhwcalc.js";
 import { energyFactor } from "./burnercalc.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown, tankHeatKwh, tankGasSplit } from "./energycalc.js";
@@ -56,6 +57,7 @@ export class EnergyView {
     this.burner = new BurnerTab(this);
     this.circuits = new CircuitTab(this);
     this.dhw = new DhwTab(this);
+    this.elan = new ElAnalysis(this);
     this.devSort = "now";
     this.visible = false;
   }
@@ -248,6 +250,7 @@ export class EnergyView {
     if (this.showsBurner()) this.burner.ensure(true);
     if (this.showsCircuits()) this.circuits.ensure(true);
     if (this.showsDhw()) this.dhw.ensure(true);
+    if (this.detail === "el") this.elan.ensure(true);
   }
 
   /** Tabs der Gas-Analyse, je nach Einrichtung: [[key, Titel]]; nur „Modell“ heißt ohne Tabs. */
@@ -284,6 +287,7 @@ export class EnergyView {
     if (this.showsBurner()) this.burner.ensure(false);
     if (this.showsCircuits()) this.circuits.ensure(false);
     if (this.showsDhw()) this.dhw.ensure(false);
+    if (this.detail === "el") this.elan.ensure(false);
   }
 
   /** Summe je Teilzähler: heute bzw. über alle geladenen Tage. */
@@ -451,7 +455,7 @@ export class EnergyView {
     if (elCard || consCard) html += '<div class="erow ' + (elCard && consCard ? "half" : "one") + '">' + elCard + consCard + "</div>";
 
     if (this.detail === "gas" && st.gas_entity) html += this.gasDetail(past, model, gasUnit, gasToday, meters, now);
-    if (this.detail === "el" && st.electricity_entity) html += this.elDetail(d.elDays, elUnit, elToday, pr, meters, now);
+    if (this.detail === "el" && st.electricity_entity) html += this.elDetail(elToday * (elUnit === "Wh" ? 0.001 : elUnit === "MWh" ? 1000 : 1), pr, meters, now);
     if (this.detail === "cons") html += this.detailShell("Verbraucher", this.consumersCard(now, power, powerUnit, false));
     setHtml(el, html);
     this.bind();
@@ -739,36 +743,9 @@ export class EnergyView {
     );
   }
 
-  elDetail(days, unit, elToday, pr, meters, now) {
-    const todayStart = midnight(now);
-    const from = midnight(now, -CHART_DAYS);
-    const list = (days || []).filter((r) => startOf(r) >= from && r.change != null);
-    const total = sumChange(list);
-    const p30 = breakdown(total, this.partSums(meters.plugs, from), "Sonstiges (ohne Messung)", 8);
-    const pToday = breakdown(elToday, this.partSums(meters.plugs, todayStart), "Sonstiges (ohne Messung)", 8);
-    const W = 600;
-    const H = 130;
-    const vals = list.map((r) => Math.max(0, r.change));
-    const maxV = 4 * niceMax(Math.max.apply(null, vals.concat([0.01])) / 4);
-    const slot = W / Math.max(1, list.length);
-    let bars = "";
-    vals.forEach((v, i) => (bars += barPath(i * slot + 2, H - 1 - (v / maxV) * (H - 8), Math.max(1, slot - 4), H - 1)));
-    const avg = list.length ? total / list.length : null;
-    const first = list[0] ? new Date(startOf(list[0])).toLocaleDateString("de-DE", { day: "numeric", month: "short" }) : "";
-    return this.detailShell(
-      "Strom – Analyse",
-      '<div class="erow one"><div class="card echart"><div class="chead"><div class="ctitle">Strom pro Tag</div><span class="cap" style="margin-left:auto">Ø ' + fmtNum(avg, 1) + " " + esc(unit) + "/Tag" +
-        (pr.el != null && avg != null ? " · " + fmtNum(avg * pr.el, 2) + " €/Tag" : "") + "</span></div>" +
-        '<div class="plot"><div class="yax s" style="height:' + H + 'px"><span>' + fmtNum(maxV, 0) + "</span><span>" + fmtNum(maxV / 2, 0) + "</span><span>0</span></div>" +
-        '<div class="pwrap" style="height:' + H + 'px"><svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Strom pro Tag">' +
-        '<path d="M0 ' + (H - 0.5) + " H" + W + '" stroke="rgba(245,238,233,.25)" vector-effect="non-scaling-stroke"/>' +
-        '<path d="' + (bars || "M0 0") + '" fill="' + COLORS.el + '"/></svg></div></div>' +
-        '<div class="xax"><span>' + first + "</span><span>heute</span></div></div></div>" +
-        '<div class="erow half"><div class="card"><div class="ctitle">Nach Gerät · heute</div>' + this.partsList(pToday, unit) + "</div>" +
-        '<div class="card"><div class="ctitle">Letzte ' + CHART_DAYS + " Tage</div>" +
-        '<div class="esum"><span><b>' + fmtNum(total, 0) + "</b> " + esc(unit) + "</span>" + (pr.el != null ? "<span>" + fmtNum(total * pr.el, 2) + " €</span>" : "") + "</div>" +
-        this.partsList(p30, unit) + "</div></div>"
-    );
+  elDetail(elToday, pr, meters, now) {
+    const pToday = breakdown(elToday, this.partSums(meters.plugs, midnight(now)), "Sonstiges (ohne Messung)", 8);
+    return this.detailShell("Strom – Analyse", this.elan.render({ now: now, price: pr.el, elToday: elToday, partsToday: pToday }), this.elan.tabs());
   }
 
   gasChart(rows, model, unit, todayFc, analyse, today) {
@@ -926,6 +903,7 @@ export class EnergyView {
 
   bind() {
     const el = this.host.el;
+    this.elan.bind(el);
     Array.prototype.forEach.call(el.querySelectorAll("[data-devsort]"), (b) => {
       b.onclick = () => {
         this.devSort = b.getAttribute("data-devsort");
