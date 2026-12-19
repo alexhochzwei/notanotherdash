@@ -162,6 +162,28 @@ window.__hass = {
         (msg.statistic_ids || []).forEach((id, n) => {
           out[id] = [];
           // Heizkreise und Außentemperatur: Zeitreihe je Periode (5 Minuten oder Stunde), Gas: Tagesänderungen.
+          // Strom: Tageswerte mit Wochenrhythmus, Messsteckdosen als Teil davon; Stunden mit Grundlast nachts.
+          if (id === "sensor.stromzahler" || /_energy$/.test(id)) {
+            const t0 = Date.parse(msg.start_time);
+            const part = id === "sensor.stromzahler" ? 1 : id === "sensor.serverschrank_energy" ? 0.28 : id === "sensor.server_energy" ? 0.2 : 0.07;
+            if (msg.period === "hour") {
+              for (let t = Math.ceil(t0 / H) * H; t < now; t += H) {
+                const h = new Date(t).getHours();
+                const day = Math.floor(t / (24 * H));
+                const base = 0.115 + 0.012 * Math.sin(day / 9) - (t > now - 20 * 24 * H ? 0.01 : 0);
+                out[id].push({ start: t, change: part * (h >= 1 && h < 6 ? base : base + 0.25 + 0.35 * Math.max(0, Math.sin(((h - 6) / 17) * Math.PI))) });
+              }
+              return;
+            }
+            for (let t = new Date(new Date(t0).toDateString()).getTime(); t < now; t += 24 * H) {
+              const d = new Date(t);
+              const wd = d.getDay();
+              const season = 1 + 0.25 * Math.cos(((d.getMonth() + 0.5) / 12) * 2 * Math.PI);
+              const v = (7.2 + (wd === 0 || wd === 6 ? 2.1 : 0) + 1.3 * Math.sin(t / 2.3e8)) * season;
+              out[id].push({ start: t, change: part * (t > now - 24 * H ? v * 0.55 : v) });
+            }
+            return;
+          }
           // Speicher: Ladung 07:00 und 21:00 (+8 K), Zapfungen 07:35 und 19:30, Abkühlen mit 2,2 W/K.
           if (/^sensor\.(speicher|speicher_ladeleitung|waschkueche)$/.test(id)) {
             const step = msg.period === "5minute" ? 300e3 : H;

@@ -149,6 +149,11 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .tval{font-size:68px;font-weight:300;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .tist{font-size:14px;color:rgba(245,238,233,.66);min-height:18px}
 .hot{color:#ffb08a}
+.cool{color:#a9c6ff}
+.ebig{font-size:30px;font-weight:600;letter-spacing:-.5px}
+.ebig > b{font-weight:600}
+.ebig .cap{font-size:12.5px;letter-spacing:0;margin-left:6px}
+.einfo{margin-top:8px;font-size:13.5px;min-height:20px}
 .isopen{color:var(--alert)}
 .dialwrap{height:118px;margin:0 -18px -10px}
 .dial{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:none;padding:0;cursor:ew-resize;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent 100%);mask-image:linear-gradient(180deg,#000 55%,transparent 100%)}
