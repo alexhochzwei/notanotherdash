@@ -79,9 +79,13 @@ Oben im Tab **Brenner** steht das **Anlagenschema** („Anlage jetzt“): Kessel
 - **Speichertemperatur** (optional): Fühler im oder am Warmwasserspeicher. Die Wärme in den Speicher ergibt sich aus den Temperaturanstiegen × Speichervolumen × 1,163 Wh/(l·K) (mit Speicherladeleitung zählen nur Anstiege während der Ladung); über den Kesselwirkungsgrad (Standard 95 %) in Gas zurückgerechnet. „Nach Verwendung“ zeigt dann „Speicher (Warmwasser)“ und „Heizkreise“ statt der geschätzten Grundlast.
 - **Speicherladeleitung** (optional): Ein Lauf zählt als Warmwasser, wenn die Leitung währenddessen um mindestens 10 K wärmer wird. Dann zeigt der Zeitstrahl Warmwasser getrennt und die Effizienz den Warmwasseranteil am Gas.
 
+### Erklärungen
+
+Rechenwege und Hinweise in den Kacheln sind standardmäßig ausgeblendet. Ein kleines (i) am Kacheltitel klappt den Text dieser Kachel auf. Unter Einstellungen → Darstellung → „Erklärungen anzeigen“ erscheinen alle dauerhaft.
+
 ### Tab Warmwasser
 
-Mit eingetragener Speichertemperatur gibt es in „Gas – Analyse“ den Tab **Warmwasser**: Speicherverlauf der letzten 24 Stunden mit Ladeleitung, Ladefenstern (Ladeleitung mindestens 5 K wärmer als der Speicher) und erkannten Zapfungen; Liste der Ladefenster mit Anstieg, Wärme und Gas; Tagesbilanz der letzten 7 Tage (Ladung = Entnahme + Verlust + Änderung des Speicherinhalts) und der **Wärmeverlust** des Speichers. Der Verlustwert (W/K) wird aus ruhigen Abschnitten (mindestens 2 h ohne Ladung und Zapfung) gelernt: Abkühlrate × Speicherinhalt ÷ Abstand zur Raumtemperatur. Optional **Raum am Speicher** eintragen, sonst gelten 18 °C. Die erste Stunde nach dem Anbringen des Fühlers zählt nicht.
+Mit eingetragener Speichertemperatur gibt es in „Gas – Analyse“ den Tab **Warmwasser**: Speicherverlauf der letzten 24 Stunden mit Ladeleitung, Ladefenstern (Ladeleitung mindestens 5 K wärmer als der Speicher; eine kältere Leitung würde den Speicher entladen und zählt nie als Ladung, auch nicht im Anlagenschema und bei den Brennerläufen) und erkannten Zapfungen; Liste der Ladefenster mit Anstieg, Wärme und Gas; Tagesbilanz der letzten 7 Tage (Ladung = Entnahme + Verlust + Änderung des Speicherinhalts) und der **Wärmeverlust** des Speichers. Der Verlustwert (W/K) wird aus ruhigen Abschnitten (mindestens 2 h ohne Ladung und Zapfung) gelernt: Abkühlrate × Speicherinhalt ÷ Abstand zur Raumtemperatur. Optional **Raum am Speicher** eintragen, sonst gelten 18 °C. Die erste Stunde nach dem Anbringen des Fühlers zählt nicht.
 
 ### Heizkreise einrichten
 

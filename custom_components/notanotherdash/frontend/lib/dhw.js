@@ -204,7 +204,7 @@ export class DhwTab {
       '<div class="xax" style="position:relative;height:16px">' +
       ticks.map((t) => '<span style="position:absolute;left:' + ((x(t) / W) * 100).toFixed(1) + '%;transform:translateX(-50%)">' + new Date(t).getHours() + "</span>").join("") +
       "</div>" +
-      '<div class="cap" style="margin-top:6px">Hinterlegt: Ladefenster (Ladeleitung mindestens 5 K wärmer als der Speicher). Blau: Zapfungen, erkannt am schnellen Abfall.</div>'
+      '<div class="cap expl" style="margin-top:6px">Hinterlegt: Ladefenster (Ladeleitung mindestens 5 K wärmer als der Speicher). Blau: Zapfungen, erkannt am schnellen Abfall.</div>'
     );
   }
 
@@ -291,7 +291,7 @@ export class DhwTab {
       line("Gelernt aus", segs.length + (segs.length === 1 ? " Abschnitt" : " Abschnitten") + ", " + fmtNum(d.loss.hours, 1) + " h") +
       line("Raumtemperatur", st.dhw_room_entity ? (rNow != null ? fmtNum(rNow, 1) + " °C (gemessen)" : "–") : ROOM_DEFAULT + " °C (angenommen)") +
       "</div>" +
-      '<div class="cap" style="margin-top:10px">Verlust = Abkühlrate × Speicherinhalt, geteilt durch den Abstand zur Raumtemperatur. Entnahme = Ladung − Verlust − Änderung des Speicherinhalts. Der Fühler sitzt außen am Mantel und sieht die Schichtung nur auf seiner Höhe; über einen ganzen Tag gleicht sich das aus, einzelne Zapfungen sind eine untere Schätzung.</div>'
+      '<div class="cap expl" style="margin-top:10px">Verlust = Abkühlrate × Speicherinhalt, geteilt durch den Abstand zur Raumtemperatur. Entnahme = Ladung − Verlust − Änderung des Speicherinhalts. Der Fühler misst eine Stelle des Speichers (z. B. oben im Deckel) und sieht die Schichtung nur dort; über einen ganzen Tag gleicht sich das aus, einzelne Zapfungen sind eine untere Schätzung.</div>'
     );
   }
 }

@@ -96,7 +96,7 @@ export class BurnerTab {
     const fromRaw = localMidnight(now, -RAW_DAYS);
     const fromChart = localMidnight(now, -this.view.chartDays);
     const helpers = [st.burner_starts_entity, st.burner_runtime_entity].filter(Boolean);
-    const temps = [st.boiler_return_entity, st.dhw_flow_entity].filter(Boolean);
+    const temps = [st.boiler_return_entity, st.dhw_flow_entity, st.dhw_tank_entity].filter(Boolean);
     const gas = st.gas_entity;
     const r = await Promise.all([
       this.history([st.burner_entity], fromRaw, now),
@@ -114,7 +114,8 @@ export class BurnerTab {
       runtime: st.burner_runtime_entity ? r[2][st.burner_runtime_entity] || [] : [],
       gas5: gas ? r[3][gas] || [] : [],
       ret: st.boiler_return_entity ? r[4][st.boiler_return_entity] || [] : [],
-      dhw: st.dhw_flow_entity ? r[4][st.dhw_flow_entity] || [] : []
+      dhw: st.dhw_flow_entity ? r[4][st.dhw_flow_entity] || [] : [],
+      tank: st.dhw_tank_entity ? r[4][st.dhw_tank_entity] || [] : []
     };
     this.view.render();
   }
@@ -139,7 +140,7 @@ export class BurnerTab {
 
     // Läufe der letzten 7 Tage und heute, mit Warmwasser-Erkennung.
     let runs = runsFromHistory(d.burner, fromRaw, now);
-    if (st.dhw_flow_entity) runs = markDhw(runs, d.dhw);
+    if (st.dhw_flow_entity) runs = markDhw(runs, d.dhw, d.tank);
     const gasPts = numRows(d.gasRaw);
     const todayRuns = runs.filter((r) => r.end > today).map((r) => runPower(r, gasPts, factor));
     const closed = runs.filter((r) => !r.open);

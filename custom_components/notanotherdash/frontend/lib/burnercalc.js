@@ -3,6 +3,7 @@
 // und Laufzeit (Langzeitstatistik), der Gaszähler und optionale Temperaturfühler (5-Minuten-Statistik).
 
 import { localMidnight, statStart as startMs } from "./util.js";
+import { LOAD_K } from "./energycalc.js";
 
 export { localMidnight };
 
@@ -133,19 +134,33 @@ function overlap(run, a, b) {
 /**
  * Warmwasser erkennen: die Speicherladeleitung (5-Minuten-Mittel) steigt während des Laufs
  * (bis 5 min danach) um mindestens DHW_RISE_K gegenüber dem Wert vor dem Lauf.
+ * Mit Speichertemperatur muss die Leitung außerdem um LOAD_K wärmer sein als der Speicher:
+ * eine kältere Leitung kann nicht laden, sie würde den Speicher entladen.
  */
-export function markDhw(runs, tempStats) {
+export function markDhw(runs, tempStats, tankStats) {
+  const tank = (tankStats || []).filter((r) => r.mean != null && isFinite(r.mean)).map((r) => ({ s: startMs(r), v: r.mean })).sort((a, b) => a.s - b.s);
   const rows = (tempStats || []).filter((r) => r.mean != null && isFinite(r.mean)).map((r) => ({ s: startMs(r), v: r.mean })).sort((a, b) => a.s - b.s);
   if (!rows.length) return runs.map((r) => Object.assign({}, r, { dhw: null }));
   const step = 5 * MIN;
   return runs.map((run) => {
     let base = null;
     let peak = null;
+    let peakAt = null;
     rows.forEach((p) => {
       if (p.s + step <= run.start) base = p.v;
-      else if (p.s < run.end + step) peak = peak == null ? p.v : Math.max(peak, p.v);
+      else if (p.s < run.end + step && (peak == null || p.v > peak)) {
+        peak = p.v;
+        peakAt = p.s;
+      }
     });
-    const dhw = base != null && peak != null ? peak - base >= DHW_RISE_K : null;
+    let dhw = base != null && peak != null ? peak - base >= DHW_RISE_K : null;
+    if (dhw && tank.length) {
+      let tv = null;
+      tank.forEach((p) => {
+        if (p.s <= peakAt) tv = p.v;
+      });
+      if (tv != null && peak < tv + LOAD_K) dhw = false;
+    }
     return Object.assign({}, run, { dhw: dhw });
   });
 }

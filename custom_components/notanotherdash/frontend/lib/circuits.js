@@ -188,7 +188,7 @@ export class CircuitTab {
       "</svg>" +
       '<div class="tnow" style="left:' + ((nx / W) * 100).toFixed(1) + '%">jetzt ' + pad(t.getHours()) + ":" + pad(t.getMinutes()) + "</div></div></div>" +
       '<div class="xax">' + [0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => "<span>" + h + "</span>").join("") + "</div>" +
-      (burn ? '<div class="cap" style="margin-top:6px">Hinterlegt: Brenner an</div>' : "")
+      (burn ? '<div class="cap expl" style="margin-top:6px">Hinterlegt: Brenner an</div>' : "")
     );
   }
 
