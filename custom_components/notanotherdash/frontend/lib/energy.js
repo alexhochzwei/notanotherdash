@@ -8,6 +8,8 @@ import { fmtNum, deviceState, fmtEuro, meterParents } from "./model.js";
 import { icon } from "./icons.js";
 import { BurnerTab } from "./burner.js";
 import { CircuitTab } from "./circuits.js";
+import { DhwTab } from "./dhw.js";
+import { SETTLE_MS } from "./dhwcalc.js";
 import { energyFactor } from "./burnercalc.js";
 import { fitModel, mergeTemps, blendToday, expected, forecastSum, monthTotals, sumChange, liveTail, niceMax, gasAxis, barPath, hdd, hourMap, hourProfile, restOfDay, breakdown, tankHeatKwh, tankGasSplit } from "./energycalc.js";
 
@@ -53,6 +55,7 @@ export class EnergyView {
     this.chartDays = CHART_DAYS;
     this.burner = new BurnerTab(this);
     this.circuits = new CircuitTab(this);
+    this.dhw = new DhwTab(this);
     this.devSort = "now";
     this.visible = false;
   }
@@ -244,6 +247,7 @@ export class EnergyView {
     this.render();
     if (this.showsBurner()) this.burner.ensure(true);
     if (this.showsCircuits()) this.circuits.ensure(true);
+    if (this.showsDhw()) this.dhw.ensure(true);
   }
 
   /** Tabs der Gas-Analyse, je nach Einrichtung: [[key, Titel]]; nur „Modell“ heißt ohne Tabs. */
@@ -251,6 +255,7 @@ export class EnergyView {
     const t = [];
     if (this.burner.enabled()) t.push(["burner", "Brenner"]);
     if (this.circuits.enabled()) t.push(["circuits", "Heizkreise"]);
+    if (this.dhw.enabled()) t.push(["dhw", "Warmwasser"]);
     t.push(["model", "Modell"]);
     return t;
   }
@@ -270,10 +275,15 @@ export class EnergyView {
     return this.detail === "gas" && this.activeGasTab() === "circuits";
   }
 
+  showsDhw() {
+    return this.detail === "gas" && this.activeGasTab() === "dhw";
+  }
+
   /** Daten des sichtbaren Tabs laden, wenn nötig. */
   ensureGasTab() {
     if (this.showsBurner()) this.burner.ensure(false);
     if (this.showsCircuits()) this.circuits.ensure(false);
+    if (this.showsDhw()) this.dhw.ensure(false);
   }
 
   /** Summe je Teilzähler: heute bzw. über alle geladenen Tage. */
@@ -570,6 +580,10 @@ export class EnergyView {
     const eff = (parseFloat(st.boiler_efficiency) || 95) / 100;
     const vol = parseFloat(st.dhw_volume_l) || 200;
     const today = fromMs >= midnight(Date.now());
+    const t5 = (this.data.tank5 || {})[id] || [];
+    // Fühler heute erst angebracht: die erste Stunde zählt nicht (er nimmt erst die Temperatur an).
+    const first = t5.length ? Math.min.apply(null, t5.map((r) => startOf(r))) : null;
+    if (today && first != null && first > fromMs + 10 * 60000) fromMs = Math.max(fromMs, first + SETTLE_MS);
     const kwh = today
       ? tankHeatKwh((this.data.tank5 || {})[id], vol, fromMs, 0.2, st.dhw_flow_entity ? (this.data.tank5 || {})[st.dhw_flow_entity] : null)
       : tankHeatKwh((this.data.tankH || {})[id], vol, fromMs, 0.1);
@@ -692,7 +706,9 @@ export class EnergyView {
           ? this.burner.render({ rows: past, model: model, unit: unit, gasToday: gasToday, now: now })
           : tab === "circuits"
             ? this.circuits.render({ now: now })
-            : this.gasModelBody(past, model, unit, gasToday, meters, now);
+            : tab === "dhw"
+              ? this.dhw.render({ now: now })
+              : this.gasModelBody(past, model, unit, gasToday, meters, now);
       return this.detailShell("Gas – Analyse", body, tabs);
     }
     return this.detailShell("Gas – Analyse", this.gasModelBody(past, model, unit, gasToday, meters, now));

@@ -50,6 +50,9 @@ energy("sensor.stromzahler", 23742);
 add("sensor.aussen_temperatur", 3.8, { device_class: "temperature", unit_of_measurement: "°C", state_class: "measurement", friendly_name: "Außentemperatur" });
 const temp = (id, v, name) => add(id, v, { device_class: "temperature", unit_of_measurement: "°C", state_class: "measurement", friendly_name: name });
 temp("sensor.hk_a_vorlauf", 38.4, "HK A Vorlauf");
+temp("sensor.speicher", 44.6, "Warmwasserspeicher");
+temp("sensor.speicher_ladeleitung", 33.5, "Speicherladeleitung");
+temp("sensor.waschkueche", 18.7, "Waschküche");
 temp("sensor.hk_a_rucklauf", 34.1, "HK A Rücklauf");
 temp("sensor.hk_b_vorlauf", 52.6, "HK B Vorlauf");
 temp("sensor.hk_b_rucklauf", 41.9, "HK B Rücklauf");
@@ -94,6 +97,9 @@ let settings = {
   circuit_a_return_entity: "sensor.hk_a_rucklauf",
   circuit_b_flow_entity: "sensor.hk_b_vorlauf",
   circuit_b_return_entity: "sensor.hk_b_rucklauf",
+  dhw_tank_entity: "sensor.speicher",
+  dhw_flow_entity: "sensor.speicher_ladeleitung",
+  dhw_room_entity: "sensor.waschkueche",
   devices: {
     d_fernseher: { standby: { enabled: true, off: 2, standby: 15 } },
     d_pflanzenlampe: { plan: { entity_id: "switch.pflanzenlampe", on: "06:00", hours: 16, active: true } },
@@ -156,6 +162,23 @@ window.__hass = {
         (msg.statistic_ids || []).forEach((id, n) => {
           out[id] = [];
           // Heizkreise und Außentemperatur: Zeitreihe je Periode (5 Minuten oder Stunde), Gas: Tagesänderungen.
+          // Speicher: Ladung 07:00 und 21:00 (+8 K), Zapfungen 07:35 und 19:30, Abkühlen mit 2,2 W/K.
+          if (/^sensor\.(speicher|speicher_ladeleitung|waschkueche)$/.test(id)) {
+            const step = msg.period === "5minute" ? 300e3 : H;
+            const t0 = Date.parse(msg.start_time);
+            let v = 45;
+            for (let t = Math.ceil(t0 / step) * step; t < now; t += step) {
+              const d = new Date(t);
+              const h = d.getHours() + d.getMinutes() / 60;
+              const on = (h >= 7 && h < 7.4) || (h >= 21 && h < 21.4);
+              if (on) v += (8 / 5) * (step / 300e3);
+              else v -= ((2.2 * (v - 18.7)) / 232.6) * (step / H);
+              if (Math.abs(h - 7.6) < 0.05 || Math.abs(h - 7.7) < 0.05) v -= 3;
+              if (Math.abs(h - 19.5) < 0.05) v -= 2.5;
+              out[id].push({ start: t, mean: id === "sensor.speicher" ? v : id === "sensor.waschkueche" ? 18.7 : on ? 58 : 33.5 });
+            }
+            return;
+          }
           const hk = /hk_([ab])_(vorlauf|rucklauf)/.exec(id);
           if (hk || id === "sensor.aussen_temperatur") {
             const step = msg.period === "5minute" ? 300e3 : H;

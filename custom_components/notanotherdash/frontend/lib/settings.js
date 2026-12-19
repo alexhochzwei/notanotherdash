@@ -233,6 +233,7 @@ class Settings {
             this._numRow("condensing_temp", "Taupunkt", "Leer = 55 °C", "°C") +
             this._entRow("dhw_flow_entity", "Speicherladeleitung", "Warmwasser-Läufe erkennen (+10 K)", tempOnly) +
             this._entRow("dhw_tank_entity", "Speichertemperatur", "Wärme in den Speicher messen: Gas teilt sich in Speicher und Heizkreise", tempOnly) +
+            this._entRow("dhw_room_entity", "Raum am Speicher", "Raumtemperatur für den Wärmeverlust; leer = 18 °C", tempOnly) +
             this._numRow("dhw_volume_l", "Speichervolumen", "Leer = 200 l", "l", 1) +
             this._numRow("boiler_efficiency", "Kesselwirkungsgrad", "Wärme je Gasenergie; leer = 95 %", "%", 1)
         ) +

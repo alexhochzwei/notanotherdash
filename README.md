@@ -79,6 +79,10 @@ Oben im Tab **Brenner** steht das **Anlagenschema** („Anlage jetzt“): Kessel
 - **Speichertemperatur** (optional): Fühler im oder am Warmwasserspeicher. Die Wärme in den Speicher ergibt sich aus den Temperaturanstiegen × Speichervolumen × 1,163 Wh/(l·K) (mit Speicherladeleitung zählen nur Anstiege während der Ladung); über den Kesselwirkungsgrad (Standard 95 %) in Gas zurückgerechnet. „Nach Verwendung“ zeigt dann „Speicher (Warmwasser)“ und „Heizkreise“ statt der geschätzten Grundlast.
 - **Speicherladeleitung** (optional): Ein Lauf zählt als Warmwasser, wenn die Leitung währenddessen um mindestens 10 K wärmer wird. Dann zeigt der Zeitstrahl Warmwasser getrennt und die Effizienz den Warmwasseranteil am Gas.
 
+### Tab Warmwasser
+
+Mit eingetragener Speichertemperatur gibt es in „Gas – Analyse“ den Tab **Warmwasser**: Speicherverlauf der letzten 24 Stunden mit Ladeleitung, Ladefenstern (Ladeleitung mindestens 5 K wärmer als der Speicher) und erkannten Zapfungen; Liste der Ladefenster mit Anstieg, Wärme und Gas; Tagesbilanz der letzten 7 Tage (Ladung = Entnahme + Verlust + Änderung des Speicherinhalts) und der **Wärmeverlust** des Speichers. Der Verlustwert (W/K) wird aus ruhigen Abschnitten (mindestens 2 h ohne Ladung und Zapfung) gelernt: Abkühlrate × Speicherinhalt ÷ Abstand zur Raumtemperatur. Optional **Raum am Speicher** eintragen, sonst gelten 18 °C. Die erste Stunde nach dem Anbringen des Fühlers zählt nicht.
+
 ### Heizkreise einrichten
 
 Einstellungen → „Gas & Brenner“ → „Heizkreise“: je Kreis (A, B) einen Fühler für Vor- und Rücklauf. Dann hat „Gas – Analyse“ den Tab **Heizkreise**:
