@@ -376,6 +376,8 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .cname{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;font-size:16px;font-weight:500;cursor:pointer;text-align:left}
 .cname .ic{width:16px;height:16px;color:var(--ink3)}
 .cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cfloor + .cfloor{margin-top:20px}
+.cfhead{display:flex;align-items:center;gap:10px;min-height:38px;margin-bottom:10px}
 .ccard{display:flex;flex-direction:column;gap:6px;background:linear-gradient(170deg,rgba(255,255,255,.06),rgba(255,255,255,.03) 60%)!important}
 .ccard.hot{background:linear-gradient(170deg,rgba(255,143,92,.16),rgba(255,255,255,.04) 60%)!important;border-color:rgba(255,143,92,.3)!important}
 .cnow{font-size:40px;font-weight:300;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums}

@@ -7,10 +7,25 @@ import { fmtNum, lightInfo, climateModes, climateRange, snap, shortName, roomSum
 
 const DRAG_START_PX = 8;
 
+/** Stockwerke mit ihren Räumen, die etwas vom Typ key haben: [{id, name, rooms}]. */
+export function floorsWith(model, key) {
+  return ((model && model.floors) || [])
+    .map((f) => ({ id: f.id, name: f.name, rooms: f.rooms.filter((r) => r[key].length) }))
+    .filter((f) => f.rooms.length);
+}
+
 function roomsWith(model, key) {
-  if (!model) return [];
+  return floorsWith(model, key).reduce((a, f) => a.concat(f.rooms), []);
+}
+
+/** Presets, die mindestens einer der Thermostate kennt (Reihenfolge des ersten Vorkommens). */
+export function commonPresets(ids, states) {
   const out = [];
-  model.floors.forEach((f) => f.rooms.forEach((r) => r[key].length && out.push(r)));
+  ids.forEach((id) =>
+    climateModes(states[id])
+      .filter((m) => m.kind === "preset" && m.value !== "none")
+      .forEach((m) => out.some((x) => x.value === m.value) || out.push(m))
+  );
   return out;
 }
 
@@ -187,16 +202,19 @@ export class ClimateView extends BaseView {
     const states = this.hass.states;
     const all = rooms.reduce((a, r) => a.concat(r.climates), []);
     const heating = all.filter((id) => states[id] && states[id].attributes.hvac_action === "heating").length;
-    // Presets, die mindestens ein Thermostat kennt (Reihenfolge des ersten Vorkommens).
-    const presets = [];
-    all.forEach((id) =>
-      climateModes(states[id])
-        .filter((m) => m.kind === "preset" && m.value !== "none")
-        .forEach((m) => presets.filter((x) => x.value === m.value).length || presets.push(m))
-    );
+    const climatesOf = (list) => list.reduce((a, r) => a.concat(r.climates), []);
+    const heats = (r) => r.climates.some((id) => states[id] && states[id].attributes.hvac_action === "heating");
+    // Preset-Knöpfe für alle Räume (floor null) oder ein Stockwerk (Index in floors).
+    const presetBtns = (ids, floor) =>
+      commonPresets(ids, states)
+        .map((m) => '<button class="scene" data-allpreset="' + esc(m.value) + '"' + (floor == null ? "" : ' data-floor="' + floor + '"') + ">" + esc(m.label) + "</button>")
+        .join("");
+    const presets = presetBtns(all, null);
+    // Nach Stockwerken nur gliedern, wenn es mehr als eines mit Thermostat gibt.
+    const floors = floorsWith(this.host.model(), "climates");
     const now = Date.now();
 
-    const cards = rooms
+    const cards = (list) => list
       .map((r) => {
         const s = roomSummary(r, states, now);
         const main = states[r.climates[0]];
@@ -205,7 +223,7 @@ export class ClimateView extends BaseView {
         const p = this.pending[r.id];
         if (p && (now > p.until || range.target === p.t)) delete this.pending[r.id];
         const target = this.pending[r.id] ? this.pending[r.id].t : range.target;
-        const hot = r.climates.some((id) => states[id] && states[id].attributes.hvac_action === "heating");
+        const hot = heats(r);
         const off = main.state === "off";
         const preset = climateModes(main).filter((m) => m.on)[0];
         return (
@@ -231,11 +249,19 @@ export class ClimateView extends BaseView {
     setHtml(el, '<div class="phead wide"><div><div class="ptitle">Klima</div><div class="cap">' + heating + " von " + rooms.length + " Räumen heizen</div></div>" +
       this.awayChip() +
       this.guestChip() +
-      (presets.length
-        ? '<div class="pacts"><span class="cap">Alle:</span>' + presets.map((m) => '<button class="scene" data-allpreset="' + esc(m.value) + '">' + esc(m.label) + "</button>").join("") + "</div>"
-        : "") +
+      (presets ? '<div class="pacts"><span class="cap">Alle:</span>' + presets + "</div>" : "") +
       "</div>" +
-      '<div class="cgrid">' + cards + "</div>" +
+      (floors.length > 1
+        ? floors
+            .map((f, i) => {
+              const btns = presetBtns(climatesOf(f.rooms), i);
+              return (
+                '<section class="cfloor"><div class="cfhead"><span class="lbl">' + esc(f.name) + '</span><span class="cap">' + f.rooms.filter(heats).length + " von " + f.rooms.length + (f.rooms.length === 1 ? " Raum heizt" : " Räumen heizen") + "</span>" +
+                (btns ? '<div class="pacts">' + btns + "</div>" : "") + '</div><div class="cgrid">' + cards(f.rooms) + "</div></section>"
+              );
+            })
+            .join("")
+        : '<div class="cgrid">' + cards(rooms) + "</div>") +
       (this.away && this.host.settings().presence_entity ? this.awaySheet() : ""));
 
     const q = (s) => Array.prototype.slice.call(el.querySelectorAll(s));
@@ -259,9 +285,10 @@ export class ClimateView extends BaseView {
     }));
     q("[data-cwheel]").forEach((w) => this.bindWheel(w, rooms.filter((x) => x.id === w.getAttribute("data-cwheel"))[0]));
     q("[data-allpreset]").forEach((b) => (b.onclick = () => {
-      const ids = all.filter((id) => states[id] && (states[id].attributes.preset_modes || []).indexOf(b.getAttribute("data-allpreset")) >= 0);
+      const f = floors[b.getAttribute("data-floor")]; // ohne data-floor: alle Räume
+      const ids = (f ? climatesOf(f.rooms) : all).filter((id) => states[id] && (states[id].attributes.preset_modes || []).indexOf(b.getAttribute("data-allpreset")) >= 0);
       this.call("climate", "set_preset_mode", { entity_id: ids, preset_mode: b.getAttribute("data-allpreset") });
-      this.host.toast("Alle Räume: " + b.textContent);
+      this.host.toast((f ? f.name : "Alle Räume") + ": " + b.textContent);
     }));
   }
 

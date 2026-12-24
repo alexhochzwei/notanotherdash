@@ -24,7 +24,7 @@ Die Bilder zeigen Beispieldaten aus `dev/`.
 - **Energie** (passt auf dem iPad auf einen Bildschirm): oben Strom heute, Gas heute und Gas im Monat mit Abweichung; darunter Gas pro Tag mit erwartetem Verbrauch aus der Außentemperatur (Heizgradtage, Ausgleichsgerade über die letzten 30 Tage) und heute je Stunde; unten Strom heute je Stunde und die 4 größten Verbraucher, die ganze Liste unter „Alle … Geräte“. Die Prognose für 7 Tage aus der Wettervorhersage steht in der Gas-Analyse (Tab Modell). Daten aus den Langzeitstatistiken des Recorders.
 - **Sauger:** Status, Start/Pause/Station, Raumauswahl auf der Karte (passt sich der Bildschirmhöhe an), Saugkraft, Wisch-Einstellungen (Select-Entitäten des Geräts), Wartung (Restlaufzeiten der Verschleißteile, Schlüssel-Symbol, oranger Punkt wenn fällig; Zurücksetzen per Doppeltipp über die Reset-Knöpfe der Roborock-Integration, die in HA aktiviert sein müssen) und Zeitplan.
 
-- **Klima:** alle Räume mit Ist- und Solltemperatur, Status und Presets für alle Räume auf einmal; oben Anwesenheit mit Rückkehrtermin (siehe unten).
+- **Klima:** alle Räume mit Ist- und Solltemperatur, Status und Presets für alle Räume auf einmal; bei mehreren Stockwerken in HA nach Stockwerk gegliedert, mit eigenen Presets je Stockwerk; oben Anwesenheit mit Rückkehrtermin (siehe unten).
 - **Licht:** alle Lichter nach Räumen (Tippen schaltet, Wischen dimmt), „Alle aus“.
 - **Kameras:** Standbilder (alle 10 s), Antippen für das Live-Bild.
 - **Zweite Ebene in der Raumansicht:** Pfeil in der Heizungskarte (jedes Thermostat einzeln, Betriebsart, Presets, Standards = Preset-Temperaturen, sofern das Thermostat sie als `number`-Entitäten anbietet wie Versatile Thermostat) und langes Drücken auf ein Licht (Helligkeit, Farbtemperatur, Farbe).
