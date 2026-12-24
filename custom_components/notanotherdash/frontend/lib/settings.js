@@ -5,8 +5,9 @@
 import { TINTS, TINT_NAMES } from "./styles.js";
 import { esc, local } from "./util.js";
 import { icon } from "./icons.js";
-import { domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, electricityPrice, fmtNum, warnHours, restartOffered, tileMode, meterParents, meterDescendants, withParent, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
+import { sideSections, domainOf, hasDepartures, listDevices, deviceState, behaviorLabels, mergeSettings, electricityPrice, fmtNum, warnHours, restartOffered, tileMode, meterParents, meterDescendants, withParent, BEHAVIORS, DEVICE_ICONS, PROTECT_LABEL, TILE_MODES } from "./model.js";
 
+const HOME_CHOICES = [["0", "Aus"], ["1", "1 min"], ["2", "2 min"], ["5", "5 min"]];
 const IDLE_CHOICES = [["0", "Aus"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"]];
 
 class Settings {
@@ -71,7 +72,7 @@ class Settings {
     return [
       [
         { key: "look", title: "Darstellung", icon: "paint", color: "#8e5cf7" },
-        { key: "side", title: "Kopfzeile & Erinnerungen", icon: "layout", color: "#f08a24" }
+        { key: "side", title: "Kopfzeile & Infoleiste", icon: "layout", color: "#f08a24" }
       ],
       [
         { key: "rooms", title: "Räume", icon: "home", color: "#2f7cf6" },
@@ -119,6 +120,9 @@ class Settings {
           '<div class="row"><div><div class="t">Lite-Modus</div><div class="d">Ohne Unschärfe und Schatten, für ältere iPads</div></div><div class="seg" data-local="lite">' +
             [["auto", "Auto"], ["on", "An"], ["off", "Aus"]].map((o) => '<button data-val="' + o[0] + '" class="' + (lite === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
             "</div></div>" +
+            '<div class="row"><div><div class="t">Zurück zur Übersicht</div><div class="d">Ohne Berührung, ohne Abdunkeln</div></div><div class="seg" data-local="home">' +
+            HOME_CHOICES.map((o) => '<button data-val="' + o[0] + '" class="' + ((local("home") || "0") === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
+            "</div></div>" +
             '<div class="row"><div><div class="t">Ruhemodus</div><div class="d">Ohne Berührung: Übersicht und abgedunkelte Uhr</div></div><div class="seg" data-local="idle">' +
             IDLE_CHOICES.map((o) => '<button data-val="' + o[0] + '" class="' + ((local("idle") || "0") === o[0] ? "on" : "") + '">' + o[1] + "</button>").join("") +
             "</div></div>",
@@ -141,7 +145,20 @@ class Settings {
           this._entRow("weather_entity", "Wetter", "Ohne Auswahl die erste Wetter-Entität", (id) => domainOf(id) === "weather") +
             this._entRow("outdoor_temp_entity", "Außentemperatur", "Ersetzt die Temperatur des Wetterdienstes", (id, s) => domainOf(id) === "sensor" && (s.attributes.device_class === "temperature" || s.attributes.unit_of_measurement === "°C"))
         ) +
-        this._sec("Erinnerungen", this._entRow("waste_calendar", "Müllkalender", "Termine der nächsten zwei Wochen", (id) => domainOf(id) === "calendar")) +
+        this._sec(
+          "Infoleiste",
+          sideSections(d)
+            .map(
+              (s, i, all) =>
+                '<div class="row"><div class="t">' + s.title + '</div><span class="stepper smove">' +
+                '<button data-sidemove="' + s.key + '|-1" aria-label="' + s.title + ' nach oben"' + (i ? "" : " disabled") + ">" + icon("chev") + "</button><i></i>" +
+                '<button data-sidemove="' + s.key + '|1" aria-label="' + s.title + ' nach unten"' + (i < all.length - 1 ? "" : " disabled") + ">" + icon("chev") + "</button></span>" +
+                '<button class="sw' + (s.on ? " on" : "") + '" role="switch" aria-checked="' + s.on + '" aria-label="' + s.title + '" data-side="' + s.key + '"></button></div>'
+            )
+            .join(""),
+          "Gilt für alle Geräte. Ein Bereich erscheint, sobald seine Quelle gewählt ist; die Zähler für „Energie“ stehen auf der Seite „Energie“. Sind alle aus, nutzen die Räume die ganze Breite."
+        ) +
+        this._sec("Müll", this._entRow("waste_calendar", "Müllkalender", "Termine der nächsten zwei Wochen", (id) => domainOf(id) === "calendar")) +
         this._sec(
           "Abfahrten",
           this._depRow() +
@@ -747,6 +764,20 @@ class Settings {
     all(".sw[data-flagon]").forEach((b) => (b.onclick = () => {
       const k = b.getAttribute("data-flagon");
       this._setS(k, st()[k] !== true);
+    }));
+    all(".sw[data-side]").forEach((b) => (b.onclick = () => {
+      const k = b.getAttribute("data-side");
+      this._setS("side_hidden", sideSections(st()).filter((s) => (s.key === k ? s.on : !s.on)).map((s) => s.key));
+    }));
+    all("[data-sidemove]").forEach((b) => (b.onclick = () => {
+      const v = b.getAttribute("data-sidemove").split("|");
+      const list = sideSections(st()).map((s) => s.key);
+      const i = list.indexOf(v[0]);
+      const j = i + parseInt(v[1], 10);
+      if (j < 0 || j >= list.length) return;
+      list[i] = list[j];
+      list[j] = v[0];
+      this._setS("side_order", list);
     }));
     all(".sw[data-room]").forEach((b) => (b.onclick = () => {
       const id = b.getAttribute("data-room");

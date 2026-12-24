@@ -18,13 +18,13 @@ Die Bilder zeigen Beispieldaten aus `dev/`.
 
 ## Stand
 
-- **Übersicht:** Kopfzeile (Datum, Uhrzeit, Wetter, Status), Seitenleiste (Müllkalender, Abfahrten), Raumkacheln nach Stockwerken, Einstellungen (Zahnrad unten rechts gedrückt halten).
+- **Übersicht:** Kopfzeile (Datum, Uhrzeit, Wetter, Status), Infoleiste (Müllkalender, Abfahrten, Energie; einzeln ausblendbar, Reihenfolge wählbar), Raumkacheln nach Stockwerken, Einstellungen (Zahnrad unten rechts gedrückt halten).
 - **Raumansicht** (Raumkachel antippen): Szenen, Heizung mit Drehrad (Ziehen nach rechts = kälter, nach links = wärmer, gesendet beim Loslassen), Presets, einzelne Heizkörper, 24-h-Temperaturverlauf; Lichter (Tippen schaltet, seitlich Wischen dimmt); Rollläden hochkant (Ziehen stellt die Position ein, Gruppe antippen zeigt die einzelnen).
 
 - **Energie** (passt auf dem iPad auf einen Bildschirm): oben Strom heute, Gas heute und Gas im Monat mit Abweichung; darunter Gas pro Tag mit erwartetem Verbrauch aus der Außentemperatur (Heizgradtage, Ausgleichsgerade über die letzten 30 Tage) und heute je Stunde; unten Strom heute je Stunde und die 4 größten Verbraucher, die ganze Liste unter „Alle … Geräte“. Die Prognose für 7 Tage aus der Wettervorhersage steht in der Gas-Analyse (Tab Modell). Daten aus den Langzeitstatistiken des Recorders.
 - **Sauger:** Status, Start/Pause/Station, Raumauswahl auf der Karte (passt sich der Bildschirmhöhe an), Saugkraft, Wisch-Einstellungen (Select-Entitäten des Geräts), Wartung (Restlaufzeiten der Verschleißteile, Schlüssel-Symbol, oranger Punkt wenn fällig; Zurücksetzen per Doppeltipp über die Reset-Knöpfe der Roborock-Integration, die in HA aktiviert sein müssen) und Zeitplan.
 
-- **Klima:** alle Räume mit Ist- und Solltemperatur, Status und Presets für alle Räume auf einmal; oben Anwesenheit mit Rückkehrtermin (siehe unten).
+- **Klima:** alle Räume mit Ist- und Solltemperatur, Status und Presets für alle Räume auf einmal; bei mehreren Stockwerken in HA nach Stockwerk gegliedert, mit eigenen Presets je Stockwerk; oben Anwesenheit mit Rückkehrtermin (siehe unten).
 - **Licht:** alle Lichter nach Räumen (Tippen schaltet, Wischen dimmt), „Alle aus“.
 - **Kameras:** Standbilder (alle 10 s), Antippen für das Live-Bild.
 - **Zweite Ebene in der Raumansicht:** Pfeil in der Heizungskarte (jedes Thermostat einzeln, Betriebsart, Presets, Standards = Preset-Temperaturen, sofern das Thermostat sie als `number`-Entitäten anbietet wie Versatile Thermostat) und langes Drücken auf ein Licht (Helligkeit, Farbtemperatur, Farbe).
@@ -35,6 +35,9 @@ Die Bilder zeigen Beispieldaten aus `dev/`.
 - **Fenster** (Chip in der Kopfzeile antippen): offene Fenster je Raum, seit wann, und ob in dem Raum gerade geheizt wird. Ein Tipp öffnet den Raum. Auf der Raumkachel steht der Fenster-Hinweis an erster Stelle.
 - **Hinweise** (Chip mit Schlüssel-Symbol, nur wenn es etwas gibt): schwache Batterien und nicht erreichbare Geräte. Batterien zählen an Geräten, die einem sichtbaren Raum zugeordnet sind (Geräteklasse `battery`: Sensor bis 20 % oder `binary_sensor` an), je Gerät ein Eintrag. Telefone ohne Raum erscheinen nicht. Nicht erreichbar sind Lichter, Rollläden, Thermostate, Fensterkontakte und Geräte der Räume mit Zustand `unavailable`.
 - **Verbindung:** Ist die Verbindung zu Home Assistant unterbrochen, steht das über der Leiste, bis sie wieder da ist.
+- **Licht, Heizung, Geräte** (Chips in der Kopfzeile antippen): Licht- und Klima-Ansicht bzw. die gerade laufenden Geräte mit Raum und Leistung.
+- **Zurück zur Übersicht** (Einstellungen → Darstellung, je Gerät, Standard aus): nach 1, 2 oder 5 Minuten ohne Berührung zurück zur Übersicht, ohne Abdunkeln. Offene Einstellungen bleiben stehen.
+- **Energie in der Infoleiste:** Leistung jetzt, Strom und Gas heute, mit Abweichung zu gestern bis zur gleichen Uhrzeit (aus der 5-Minuten-Statistik des Recorders). Ein Tipp öffnet die Energie-Ansicht.
 - **Ruhemodus** (Einstellungen → Darstellung, je Gerät, Standard aus): nach 2, 5 oder 10 Minuten ohne Berührung zurück zur Übersicht und eine abgedunkelte Uhr, die gegen Einbrennen langsam wandert. Ein Tipp weckt. Die Helligkeit des Bildschirms selbst kann eine Webseite nicht ändern.
 
 ### Geräte (Schaltsteckdosen, Ventile)
@@ -54,13 +57,13 @@ Jeder Hauptschalter eines Geräts erscheint als Kachel in seinem Raum, neben den
 
 ### Einstellungen
 
-Aufgebaut wie die iPad-Einstellungen: Seitenleiste mit Suche und Bereichen (Darstellung, Kopfzeile & Erinnerungen, Räume, Geräte, Anwesenheit, Energie, Gas & Brenner, Sauger), rechts gruppierte Listen. Unter „Geräte“ alle Geräte nach Raum oder Verhalten; je Gerät Name und Raum (direkt in HA), Symbol, Verhalten, Standby-Erkennung und Anzeige. Neue Geräte ohne Verhalten werden oben vorgeschlagen. Auf dem Handy erst die Liste, dann die Seite mit Zurück-Knopf.
+Aufgebaut wie die iPad-Einstellungen: Seitenleiste mit Suche und Bereichen (Darstellung, Kopfzeile & Infoleiste, Räume, Geräte, Anwesenheit, Energie, Gas & Brenner, Sauger), rechts gruppierte Listen. Unter „Geräte“ alle Geräte nach Raum oder Verhalten; je Gerät Name und Raum (direkt in HA), Symbol, Verhalten, Standby-Erkennung und Anzeige. Neue Geräte ohne Verhalten werden oben vorgeschlagen. Auf dem Handy erst die Liste, dann die Seite mit Zurück-Knopf.
 
 Jede Änderung gilt sofort; „Fertig“ schließt nur. Gespeichert wird nur das geänderte Feld, damit sich zwei Tablets nicht gegenseitig überschreiben. Entitäten wählst du auf einer eigenen Seite mit Suche.
 
 ### Energie einrichten
 
-Einstellungen → „Energie“: Gaszähler und Stromzähler (Zählerstand mit `state_class: total_increasing`), aktuelle Leistung, Heizgrenze (Standard 15 °C). Die Außentemperatur kommt aus „Kopfzeile & Erinnerungen“; sie braucht Langzeitstatistik (`state_class: measurement`). Ein Min/Max-Helfer hat das.
+Einstellungen → „Energie“: Gaszähler und Stromzähler (Zählerstand mit `state_class: total_increasing`), aktuelle Leistung, Heizgrenze (Standard 15 °C). Die Außentemperatur kommt aus „Kopfzeile & Infoleiste“; sie braucht Langzeitstatistik (`state_class: measurement`). Ein Min/Max-Helfer hat das.
 
 ### Handy
 

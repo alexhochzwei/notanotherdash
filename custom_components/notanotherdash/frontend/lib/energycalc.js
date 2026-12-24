@@ -186,6 +186,27 @@ export function sumChange(stats) {
 }
 
 /**
+ * Verbrauch heute und gestern bis zur gleichen Uhrzeit, aus 5-Minuten-Werten (period "5minute", change).
+ * Verglichen wird bis zum letzten vorhandenen Wert von heute. yesterday ist null, wenn der Anfang von
+ * gestern fehlt (z. B. kurze Aufbewahrung im Recorder); today ist null, solange es heute keinen Wert gibt.
+ */
+export function dayCompare(rows, now) {
+  const STEP = 5 * 60000;
+  const t0 = localMidnight(now);
+  const y0 = localMidnight(now, -1);
+  const list = (rows || []).filter((r) => r.change != null && isFinite(r.change));
+  const today = list.filter((r) => startMs(r) >= t0);
+  if (!today.length) return { today: null, yesterday: null, until: null };
+  const until = Math.max.apply(null, today.map(startMs)) + STEP;
+  // Gleiche Uhrzeit gestern, auch an Tagen mit Zeitumstellung.
+  const c = new Date(until);
+  const cut = until >= localMidnight(now, 1) ? t0 : new Date(new Date(y0).setHours(c.getHours(), c.getMinutes(), 0, 0)).getTime();
+  const yRows = list.filter((r) => startMs(r) >= y0 && startMs(r) < t0);
+  const complete = yRows.length && Math.min.apply(null, yRows.map(startMs)) - y0 < 3600000;
+  return { today: sumChange(today), yesterday: complete ? sumChange(yRows.filter((r) => startMs(r) < cut)) : null, until: until };
+}
+
+/**
  * Verbrauch seit dem letzten Statistik-Eintrag aus dem Live-Zählerstand (kWh). Die Langzeitstatistik
  * enthält nur abgeschlossene Stunden; ohne diesen Rest stünde „heute“ bis zu einer Stunde zurück
  * und kurz nach Mitternacht auf 0. rows: Statistik-Zeilen mit state (kWh), live: Zustand, unit: dessen Einheit.

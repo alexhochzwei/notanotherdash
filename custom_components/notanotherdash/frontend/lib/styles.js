@@ -30,7 +30,9 @@ button.chip:active{transform:scale(.96)}
 .chip small{font-size:13px;font-weight:400;color:rgba(245,238,233,.62)}
 
 .body{position:relative;flex:1;min-height:0;display:flex;gap:20px;padding:20px 24px 100px 20px}
-.side{width:264px;flex:none;padding:22px 20px;border-radius:30px;background:linear-gradient(170deg,rgba(255,255,255,.08),rgba(40,33,37,.55) 55%);border:1px solid var(--line);display:flex;flex-direction:column;gap:18px;overflow:hidden}
+.side{width:264px;flex:none;padding:22px 20px;border-radius:30px;background:linear-gradient(170deg,rgba(255,255,255,.08),rgba(40,33,37,.55) 55%);border:1px solid var(--line);display:flex;flex-direction:column;gap:18px;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.side > *{flex:none}
+.side.off{display:none}
 .sep{height:1px;background:var(--line);flex:none}
 .waste{display:flex;flex-direction:column;gap:5px}
 .rem{display:flex;align-items:center;gap:8px}
@@ -51,6 +53,16 @@ button.chip:active{transform:scale(.96)}
 .dep .min small{font-size:11px;font-weight:500}
 .dep.gone .to,.dep.gone .line{opacity:.45;text-decoration:line-through}
 .dep.gone .min{color:#ff8f8f}
+.sen{display:flex;flex-direction:column;gap:7px;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sen:active{opacity:.7}
+.sen .stop{margin-bottom:1px}
+.senr{display:flex;align-items:baseline;gap:8px;font-size:13.5px;line-height:1.2;font-variant-numeric:tabular-nums}
+.senr .k{color:rgba(245,238,233,.85)}
+.senr .v{margin-left:auto;font-weight:500;white-space:nowrap}
+.senr .df{min-width:46px;text-align:right;font-size:12.5px;color:rgba(245,238,233,.62);white-space:nowrap}
+.senr .df.up{color:#ffb08a}
+.senr .df.down{color:#7fd6b8}
+.sen .cmp{font-size:12px;color:var(--ink3)}
 .empty{font-size:13px;color:var(--ink3)}
 
 .rooms{flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:16px;padding-bottom:8px}
@@ -364,6 +376,8 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .cname{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;font-size:16px;font-weight:500;cursor:pointer;text-align:left}
 .cname .ic{width:16px;height:16px;color:var(--ink3)}
 .cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cfloor + .cfloor{margin-top:20px}
+.cfhead{display:flex;align-items:center;gap:10px;min-height:38px;margin-bottom:10px}
 .ccard{display:flex;flex-direction:column;gap:6px;background:linear-gradient(170deg,rgba(255,255,255,.06),rgba(255,255,255,.03) 60%)!important}
 .ccard.hot{background:linear-gradient(170deg,rgba(255,143,92,.16),rgba(255,255,255,.04) 60%)!important;border-color:rgba(255,143,92,.3)!important}
 .cnow{font-size:40px;font-weight:300;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums}
@@ -585,6 +599,12 @@ select.ent{margin-left:auto;max-width:340px;height:38px;padding:0 12px;border-ra
 .dhero .st.on{color:#f6c48f}
 .stepper{display:inline-flex;align-items:center;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden;margin-left:10px;flex:none}
 .stepper button{width:46px;height:32px;border:0;background:none;font-size:20px;cursor:pointer}
+.stepper button:disabled{opacity:.3}
+.smove{margin-left:auto}
+.smove + .sw{margin-left:0}
+.smove .ic{width:15px;height:15px;display:block;margin:0 auto}
+.smove button:first-child .ic{transform:rotate(-90deg)}
+.smove button:last-child .ic{transform:rotate(90deg)}
 .stepper i{width:1px;height:18px;background:rgba(255,255,255,.15)}
 .sres{display:flex;flex-direction:column;gap:14px}
 .sreshd{font-size:20px;font-weight:600;padding:0 4px}

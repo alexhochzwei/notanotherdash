@@ -879,6 +879,22 @@ export function mergeSettings(data, patch) {
   return out;
 }
 
+// ---------- Infoleiste der Übersicht ----------
+
+/** Bereiche der Infoleiste in Standardreihenfolge: [Schlüssel, Titel]. */
+export const SIDE_SECTIONS = [["waste", "Müll"], ["departures", "Abfahrten"], ["energy", "Energie"]];
+
+/** Bereiche in eingestellter Reihenfolge: [{key, title, on}]; unbekannte fallen weg, neue kommen ans Ende. */
+export function sideSections(settings) {
+  const order = (settings && settings.side_order) || [];
+  const hidden = (settings && settings.side_hidden) || [];
+  const keys = SIDE_SECTIONS.map((s) => s[0]);
+  const sorted = order.filter((k, i) => keys.indexOf(k) >= 0 && order.indexOf(k) === i);
+  return sorted
+    .concat(keys.filter((k) => sorted.indexOf(k) < 0))
+    .map((k) => ({ key: k, title: SIDE_SECTIONS[keys.indexOf(k)][1], on: hidden.indexOf(k) < 0 }));
+}
+
 export function healthIssues(reg, states, settings, model, opts) {
   settings = settings || {};
   opts = opts || {};
