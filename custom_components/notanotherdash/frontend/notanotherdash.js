@@ -4,11 +4,12 @@
 // Aktualisiert wird gezielt: nur die Kacheln, deren Entitäten sich geändert haben.
 
 import { CSS, TINTS } from "./lib/styles.js";
-import { esc, local, setHtml, attachLayer, watchScroll, deferWhileScrolling } from "./lib/util.js";
+import { esc, local, localMidnight, setHtml, attachLayer, watchScroll, deferWhileScrolling } from "./lib/util.js";
 import { installSettings } from "./lib/settings.js";
 import { icon, weatherIcon } from "./lib/icons.js";
 import { RoomView } from "./lib/room.js";
 import { EnergyView } from "./lib/energy.js";
+import { dayCompare } from "./lib/energycalc.js";
 import { VacuumView } from "./lib/vacuum.js";
 import { ClimateView, LightView, CameraView, ScenesView } from "./lib/panels.js";
 import {
@@ -30,6 +31,7 @@ import {
   electricityPrice,
   openWindows,
   healthIssues,
+  sideSections,
   ago,
   setMotionHistory,
   motionFromHistory,
@@ -40,6 +42,7 @@ import {
 const MOBILE_MQ = "(max-width: 600px)";
 const LONG_PRESS_MS = 600;
 const HEALTH_EVERY_MS = 30000; // Batterien und Erreichbarkeit höchstens so oft neu prüfen
+const SIDE_ENERGY_MS = 5 * 60000; // Verbrauch heute in der Infoleiste: so oft wie die 5-Minuten-Statistik
 const REGISTRY_EVENTS = ["area_registry_updated", "floor_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated"];
 
 const LINE_COLORS = { SUBWAY: "#6f9ff0", TRAM: "#f2a65a", BUS: "#e0786a", REGIONAL_RAIL: "#9fd38a", SUBURBAN: "#5ec8a8", RAIL: "#c9b6f2" };
@@ -100,7 +103,7 @@ class NotAnotherDashPanel extends HTMLElement {
     this._timers = {};
     this._health = { battery: [], offline: [], long: [] };
     this._healthAt = 0;
-    this._info = null; // offenes Hinweisblatt: "windows" | "health"
+    this._info = null; // offenes Hinweisblatt: "windows" | "devices" | "health"
     this._lastTouch = Date.now();
   }
 
@@ -219,6 +222,7 @@ class NotAnotherDashPanel extends HTMLElement {
     this._subscribe();
     this._subscribeForecast();
     this._loadWaste();
+    this._loadSideEnergy();
   }
 
   /** Einstellungen des Energie-Dashboards von HA (Strompreis). Fehlt das Recht oder die Funktion: ohne. */
@@ -295,6 +299,7 @@ class NotAnotherDashPanel extends HTMLElement {
     if (!this._model) return;
     Object.keys(this._model.rooms).forEach((rid) => this._renderTile(rid));
     this._renderChips();
+    if (this._info === "devices") this._renderInfo();
     if (this._roomView && this._roomView.room) this._roomView.refresh();
     const v = this._views && this._views[this._view];
     if (v && v.devicesChanged) v.devicesChanged();
@@ -449,6 +454,7 @@ class NotAnotherDashPanel extends HTMLElement {
     this._renderChips();
     this._renderWeather();
     this._renderSide();
+    this._loadSideEnergy();
     this._renderInfo();
     const open = this._roomView && this._roomView.room;
     if (open) {
@@ -481,7 +487,7 @@ class NotAnotherDashPanel extends HTMLElement {
       this._renderInfo();
     }
 
-    const side = [this._weatherEntity(), this._settings.outdoor_temp_entity].concat(this._depSource().ids);
+    const side = [this._weatherEntity(), this._settings.outdoor_temp_entity, this._settings.power_entity].concat(this._depSource().ids);
     let sideDirty = false;
     side.forEach((eid) => {
       if (eid && states[eid] !== this._last["side:" + eid]) {
@@ -504,6 +510,7 @@ class NotAnotherDashPanel extends HTMLElement {
     this._q(".date").textContent = now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
     // Abfahrten zählen Minuten herunter, auch ohne neuen Zustand.
     if (this._depSource().ids.length) this._renderSide();
+    this._loadSideEnergy();
     // Restzeit der Timer: einmal pro Minute neu zeichnen.
     const minute = Math.floor(Date.now() / 60000);
     if (Object.keys(this._timers || {}).length && minute !== this._timerMinute) {
@@ -527,6 +534,21 @@ class NotAnotherDashPanel extends HTMLElement {
     return before !== key(this._health);
   }
 
+  // ---------- Zurück zur Übersicht (je Gerät): nach einiger Zeit ohne Berührung, ohne Abdunkeln ----------
+
+  _tickHome() {
+    const min = parseInt(local("home") || "0", 10);
+    if (!(min > 0) || Date.now() - this._lastTouch < min * 60000 || this._q(".settings").classList.contains("open")) return;
+    this._goHome();
+  }
+
+  /** Offene Blätter und Ansichten schließen und die Übersicht zeigen. */
+  _goHome() {
+    this._closeInfo();
+    if (this._view !== "home") this._showView("home");
+    else if (this._roomView && this._roomView.isOpen()) this._roomView.close();
+  }
+
   // ---------- Ruhemodus (je Gerät): nach einiger Zeit ohne Berührung Übersicht und abgedunkelte Uhr ----------
 
   _idleMs() {
@@ -545,12 +567,11 @@ class NotAnotherDashPanel extends HTMLElement {
       this._q(".restbox").style.transform = "translate(calc(-50% + " + Math.round(Math.sin(m / 7) * 70) + "px),calc(-50% + " + Math.round(Math.cos(m / 11) * 50) + "px))";
       return;
     }
+    this._tickHome();
     const idle = this._idleMs();
     // Nicht mitten in den Einstellungen: dort kann ein ungespeicherter Entwurf offen sein.
     if (!idle || Date.now() - this._lastTouch < idle || this._q(".settings").classList.contains("open")) return;
-    this._closeInfo();
-    if (this._view !== "home") this._showView("home");
-    else if (this._roomView && this._roomView.isOpen()) this._roomView.close();
+    this._goHome();
     root.classList.add("resting");
     this._tickRest(now);
   }
@@ -579,6 +600,7 @@ class NotAnotherDashPanel extends HTMLElement {
   // ---------- Darstellung ----------
 
   _renderShell() {
+    this._chipsHtml = this._sideHtml = null;
     this.shadowRoot.innerHTML =
       "<style>" +
       CSS +
@@ -587,7 +609,7 @@ class NotAnotherDashPanel extends HTMLElement {
       '<div class="glow" aria-hidden="true"></div>' +
       '<div class="home"><header><div><div class="lbl date"></div><div class="clock"></div></div>' +
       '<div class="weather"></div><div class="chips"></div></header>' +
-      '<div class="body"><aside class="side" aria-label="Erinnerungen und Abfahrten"></aside><main class="rooms"></main></div></div>' +
+      '<div class="body"><aside class="side" aria-label="Infoleiste"></aside><main class="rooms"></main></div></div>' +
       '<section class="view" aria-live="polite"></section>' +
       '<section class="vlayer"></section>' +
       '<nav class="dock" aria-label="Bereiche">' +
@@ -625,13 +647,16 @@ class NotAnotherDashPanel extends HTMLElement {
     sr.querySelector(".chips").addEventListener("click", (e) => {
       const c = e.target.closest ? e.target.closest("[data-chip]") : null;
       const k = c ? c.getAttribute("data-chip") : "";
-      if (k === "scenes") this._showView("scenes");
+      if (["scenes", "light", "climate"].indexOf(k) >= 0) this._showView(k);
       else if (k) this._openInfo(k);
     });
-    // Ruhemodus: jede Berührung zählt; beendet wird er mit einem Tipp auf die abgedunkelte Fläche.
+    sr.querySelector(".side").addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest("[data-sideenergy]")) this._showView("energy");
+    });
+    // Ruhemodus und Rückkehr: jede Berührung zählt; beendet wird er mit einem Tipp auf die abgedunkelte Fläche.
     const touched = () => (this._lastTouch = Date.now());
-    sr.querySelector(".root").addEventListener("pointerdown", touched, true);
-    sr.querySelector(".root").addEventListener("keydown", touched, true);
+    // wheel und change: Scrollen mit der Maus und Auswahllisten des Systems melden keinen pointerdown.
+    ["pointerdown", "pointerup", "keydown", "wheel", "change"].forEach((ev) => sr.querySelector(".root").addEventListener(ev, touched, { capture: true, passive: true }));
     sr.querySelector(".rest").addEventListener("click", () => this._wake());
     this._bindGear(sr.querySelector(".gear"));
     // Schmale Bildschirme (Handy): Zahnrad oben im Kopf statt unten rechts, wo die Leiste liegt.
@@ -879,19 +904,21 @@ class NotAnotherDashPanel extends HTMLElement {
       const counted = {};
       act.forEach((x) => (counted[x.dev.key] = true));
       const w = act.reduce((a, x) => a + (counted[parents[x.dev.key]] ? 0 : x.ds.w || 0), 0);
-      devices = this._chip("plug", "#f2a65a", "Geräte", act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : ""));
+      devices = this._chip("plug", "#f2a65a", "Geräte", act.length + " an" + (w >= 1 ? " · " + (w >= 1000 ? fmtNum(w / 1000, 1) + " kW" : Math.round(w) + " W") : ""), "devices");
     }
     const issues = this._health.battery.length + this._health.offline.length + this._health.long.length;
-    this._q(".chips").innerHTML =
+    const html =
       (issues ? this._chip("wrench", "currentColor", String(issues), "", "health", "warn").replace("<button ", '<button aria-label="' + issues + (issues === 1 ? " Hinweis" : " Hinweise") + '" ') : "") +
-      this._chip("bulb", "#f2a65a", "Licht", t.lights + " an") +
-      this._chip("flame", "#ff8f5c", "Heizung", t.heating + " aktiv") +
+      this._chip("bulb", "#f2a65a", "Licht", t.lights + " an", "light") +
+      this._chip("flame", "#ff8f5c", "Heizung", t.heating + " aktiv", "climate") +
       devices +
       this._chip("play", "#c9a6ff", "Szenen", "", "scenes") +
       this._chip("window", "#a9c6ff", "Fenster", t.windows ? t.windows + " offen" : "alle zu", "windows");
+    // Nur bei Änderung neu setzen, sonst geht ein Tipp verloren, der gerade läuft.
+    if (html !== this._chipsHtml) this._q(".chips").innerHTML = this._chipsHtml = html;
   }
 
-  // ---------- Hinweisblätter: offene Fenster, Batterien und Erreichbarkeit ----------
+  // ---------- Hinweisblätter: offene Fenster, laufende Geräte, Batterien und Erreichbarkeit ----------
 
   _openInfo(kind) {
     this._info = kind;
@@ -930,6 +957,22 @@ class NotAnotherDashPanel extends HTMLElement {
             .join("") +
           "</div>"
         : '<div class="note">' + (total ? "Alle " + total + " Fenster sind zu." : "Keine Fensterkontakte in deinen Bereichen gefunden.") + "</div>";
+    } else if (this._info === "devices") {
+      title = "Geräte";
+      const list = this._activeDevices(null, true).sort((a, b) => (b.ds.w || 0) - (a.ds.w || 0));
+      body = list.length
+        ? '<div class="group">' +
+          list
+            .map((x) => {
+              const room = this._model.rooms[x.dev.area];
+              const val = x.ds.w != null ? '<span class="ival">' + fmtW(x.ds.w) + "</span>" : "";
+              const sub = [room ? room.name : "Ohne Raum", x.ds.left != null ? "noch " + fmtMin(x.ds.left) : ""].filter(Boolean).join(" · ");
+              const text = '<div><div class="t">' + esc(x.dev.name) + '</div><div class="d">' + esc(sub) + "</div></div>" + val;
+              return room ? '<button class="row link" data-inforoom="' + esc(room.id) + '">' + text + icon("chev") + "</button>" : '<div class="row">' + text + "</div>";
+            })
+            .join("") +
+          "</div>"
+        : '<div class="note">Gerade läuft kein Gerät.</div>';
     } else {
       title = "Hinweise";
       const h = this._health;
@@ -983,53 +1026,123 @@ class NotAnotherDashPanel extends HTMLElement {
   _renderSide() {
     const el = this._q(".side");
     if (!el || !this._hass) return;
-    const st = this._settings;
-    let html = "";
-    if (st.waste_calendar) {
-      const items = wasteItems(this._waste, Date.now(), 3);
-      html +=
-        '<div class="waste">' +
-        (items.length
-          ? items
-              .map(
-                (i) =>
-                  '<div class="rem' + (i.soon ? " soon" : "") + '"><span class="badge">' + icon(i.icon) + '</span><span class="t">' + esc(i.title) + '</span><span class="s">' + esc(i.when) + "</span></div>"
-              )
-              .join("")
-          : '<div class="empty">Keine Abholung in den nächsten zwei Wochen</div>') +
-        "</div>";
-    }
+    const render = { waste: () => this._sideWaste(), departures: () => this._sideDepartures(), energy: () => this._sideEnergy() };
+    const on = sideSections(this._settings).filter((s) => s.on);
+    el.classList.toggle("off", !on.length);
+    const html =
+      on.map((s) => render[s.key]()).filter(Boolean).join('<div class="sep"></div>') ||
+      '<div class="empty">Müllkalender, Abfahrten und Energiezähler wählst du in den Einstellungen (Zahnrad gedrückt halten).</div>';
+    // Nur bei Änderung neu setzen, sonst geht ein Tipp verloren, der gerade läuft.
+    if (html !== this._sideHtml) el.innerHTML = this._sideHtml = html;
+  }
+
+  _sideWaste() {
+    if (!this._settings.waste_calendar) return "";
+    const items = wasteItems(this._waste, Date.now(), 3);
+    return (
+      '<div class="waste">' +
+      (items.length
+        ? items
+            .map(
+              (i) =>
+                '<div class="rem' + (i.soon ? " soon" : "") + '"><span class="badge">' + icon(i.icon) + '</span><span class="t">' + esc(i.title) + '</span><span class="s">' + esc(i.when) + "</span></div>"
+            )
+            .join("")
+        : '<div class="empty">Keine Abholung in den nächsten zwei Wochen</div>') +
+      "</div>"
+    );
+  }
+
+  _sideDepartures() {
     const src = this._depSource();
-    if (src.ids.length) {
-      const now = Date.now();
-      const list = departuresMulti(src.ids.map((id) => this._hass.states[id]), now, st.departures_count || 3);
-      const name = src.name;
-      if (html) html += '<div class="sep"></div>';
-      html +=
-        '<div class="deps"><div class="stop">' + icon("bus") + esc(name) + "</div>" +
-        (list.length
-          ? list
-              .map(
-                (d) =>
-                  '<div class="dep' + (d.cancelled ? " gone" : "") + '"><span class="line" style="' + this._lineStyle(d) + '">' + esc(d.line) + '</span><span class="to">' + esc(d.to) + '</span><span class="min' + (d.delay > 0 ? " late" : "") + '">' +
-                  (d.cancelled
-                    ? "fällt aus"
-                    : d.minutes == null
-                    ? ""
-                    : d.minutes < 1
-                    ? "jetzt"
-                    : d.minutes > 59
-                    ? new Date(d.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
-                    : d.minutes + " Min.") +
-                  (d.delay > 0 && !d.cancelled ? " <small>+" + d.delay + "</small>" : "") +
-                  "</span></div>"
-              )
-              .join("")
-          : '<div class="empty">Keine Abfahrten gefunden</div>') +
-        "</div>";
+    if (!src.ids.length) return "";
+    const now = Date.now();
+    const list = departuresMulti(src.ids.map((id) => this._hass.states[id]), now, this._settings.departures_count || 3);
+    return (
+      '<div class="deps"><div class="stop">' + icon("bus") + esc(src.name) + "</div>" +
+      (list.length
+        ? list
+            .map(
+              (d) =>
+                '<div class="dep' + (d.cancelled ? " gone" : "") + '"><span class="line" style="' + this._lineStyle(d) + '">' + esc(d.line) + '</span><span class="to">' + esc(d.to) + '</span><span class="min' + (d.delay > 0 ? " late" : "") + '">' +
+                (d.cancelled
+                  ? "fällt aus"
+                  : d.minutes == null
+                  ? ""
+                  : d.minutes < 1
+                  ? "jetzt"
+                  : d.minutes > 59
+                  ? new Date(d.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
+                  : d.minutes + " Min.") +
+                (d.delay > 0 && !d.cancelled ? " <small>+" + d.delay + "</small>" : "") +
+                "</span></div>"
+            )
+            .join("")
+        : '<div class="empty">Keine Abfahrten gefunden</div>') +
+      "</div>"
+    );
+  }
+
+  /** Energie: Leistung jetzt, Strom und Gas heute im Vergleich zu gestern bis zur gleichen Uhrzeit. */
+  _sideEnergy() {
+    const st = this._settings;
+    const states = this._hass.states;
+    const day = this._sideDay || {};
+    const unit = (id, def) => (states[id] && states[id].attributes.unit_of_measurement) || def;
+    const row = (label, val, diff) => '<div class="senr"><span class="k">' + label + '</span><span class="v">' + val + "</span>" + (diff || "") + "</div>";
+    let html = "";
+    if (st.power_entity) {
+      const w = parseFloat(states[st.power_entity] && states[st.power_entity].state) * (unit(st.power_entity, "W") === "kW" ? 1000 : 1);
+      html += row("Strom jetzt", isFinite(w) ? fmtW(w) : "–");
     }
-    if (!html) html = '<div class="empty">Müllkalender und Abfahrten wählst du in den Einstellungen (Zahnrad unten rechts gedrückt halten).</div>';
-    el.innerHTML = html;
+    let until = null;
+    [["Strom heute", st.electricity_entity, "kWh"], ["Gas heute", st.gas_entity, ""]].forEach((x) => {
+      if (!x[1]) return;
+      const c = day[x[1]] || {};
+      let diff = "";
+      if (c.today != null && c.yesterday > 0) {
+        const p = Math.round((c.today / c.yesterday - 1) * 100);
+        diff = '<span class="df' + (p > 0 ? " up" : p < 0 ? " down" : "") + '">' + (p > 0 ? "+" : p < 0 ? "−" : "±") + Math.abs(p) + " %</span>";
+        until = Math.max(until || 0, c.until);
+      }
+      html += row(x[0], c.today != null ? fmtNum(c.today, 1) + " " + esc(unit(x[1], x[2])) : "–", diff);
+    });
+    if (!html) return "";
+    const time = until ? new Date(until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+    return (
+      '<button class="sen" data-sideenergy="1" aria-label="Energie öffnen"><div class="stop">' + icon("bolt") + "Energie</div>" + html +
+      (time ? '<div class="cmp">Vergleich: gestern bis ' + time + "</div>" : "") + "</button>"
+    );
+  }
+
+  /** Verbrauch für die Infoleiste laden: höchstens alle 5 Minuten, bei anderem Zähler oder neuem Tag sofort. */
+  async _loadSideEnergy() {
+    const st = this._settings || {};
+    const ids = [st.electricity_entity, st.gas_entity].filter(Boolean);
+    if (!this._hass || !ids.length || !sideSections(st).some((s) => s.key === "energy" && s.on)) return;
+    const now = Date.now();
+    const key = ids.join(",") + "|" + localMidnight(now);
+    if (key === this._sideKey && now - this._sideAt < SIDE_ENERGY_MS) return;
+    if (key !== this._sideKey) this._sideDay = {};
+    this._sideKey = key;
+    this._sideAt = now;
+    try {
+      const res = await this._hass.callWS({
+        type: "recorder/statistics_during_period",
+        start_time: new Date(localMidnight(now, -1)).toISOString(),
+        end_time: new Date(now).toISOString(),
+        statistic_ids: ids,
+        period: "5minute",
+        types: ["change"]
+      });
+      if (key !== this._sideKey) return;
+      const out = {};
+      ids.forEach((id) => (out[id] = dayCompare(res[id], now)));
+      this._sideDay = out;
+    } catch (e) {
+      return; // letzter Stand bleibt stehen, nächster Versuch in 5 Minuten
+    }
+    this._renderSide();
   }
 
   /** Quelle der Abfahrten: ganze Haltestelle (Gerät) oder einzelner Sensor. */

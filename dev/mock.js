@@ -161,6 +161,12 @@ window.__hass = {
         const out = {};
         (msg.statistic_ids || []).forEach((id, n) => {
           out[id] = [];
+          // Zähler je 5 Minuten (Infoleiste): heute etwas weniger als gestern.
+          if (msg.period === "5minute" && (id === "sensor.gaszahler" || id === "sensor.stromzahler")) {
+            const today = new Date(new Date(now).toDateString()).getTime();
+            for (let t = Date.parse(msg.start_time); t < now - 300e3; t += 300e3) out[id].push({ start: t, change: (id === "sensor.gaszahler" ? 0.02 : 0.035) * (t < today ? 1.1 : 1) });
+            return;
+          }
           // Heizkreise und Außentemperatur: Zeitreihe je Periode (5 Minuten oder Stunde), Gas: Tagesänderungen.
           // Gas je Tag: Heizbedarf nach Außentemperatur (wie unten) plus Warmwasser.
           if (id === "sensor.gaszahler" && msg.period === "day") {
